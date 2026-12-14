@@ -15,6 +15,7 @@ A client only needs the /mcp URL; it discovers everything else from there.
 
 from __future__ import annotations
 
+import logging
 from urllib.parse import urlparse
 
 from mcp.server.auth.handlers.metadata import MetadataHandler
@@ -37,6 +38,14 @@ from .server import create_mcp_server
 # Required for scale-to-zero, where a session would vanish on each cold start
 # and clients would get "session not found" errors.
 _HTTP_OPTIONS = {"stateless_http": True}
+
+
+def configure_logging() -> None:
+    """Log our own events at INFO, and nothing more, wherever the app runs."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # The HTTP library logs every outgoing request line at INFO; keep the log to
+    # our own events.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 
 async def _health(request: Request) -> Response:

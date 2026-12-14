@@ -170,6 +170,38 @@ through the GitHub login and the consent screen. The server must be running when
 Claude Code uses the tools. Claude on the web and on mobile connect from Anthropic's
 servers instead, so they need the deployed, public URL (see below).
 
+## Trying it on Vercel _(not yet run)_
+
+A lighter alternative to Azure, being evaluated. On the free Hobby plan Vercel
+pauses a project that exceeds its limits instead of charging, so no budget alert is
+needed. `asgi.py` is the entry point, `vercel.json` pins the functions to Frankfurt
+(`fra1`) and `.vercelignore` keeps `.env` out of CLI uploads.
+
+1. In Vercel, import this GitHub repository as a new project. No build settings are
+   needed: Vercel reads `[tool.vercel]` in `pyproject.toml`.
+2. The first deployment fails because configuration is missing; that is expected. Note
+   the production URL, e.g. `https://<project>.vercel.app`.
+3. Create a GitHub OAuth App for it, with callback
+   `https://<project>.vercel.app/auth/github/callback`.
+4. In the project, under Settings > Environment Variables, add the variables from
+   `.env.example`, **for the Production environment only**, so that preview
+   deployments never receive the secrets. Set `GARMIN_MCP_PUBLIC_URL` to the
+   production URL, with no trailing slash and no path.
+5. Redeploy. Check `https://<project>.vercel.app/healthz` (expects `ok`) and the
+   runtime logs for `starting` or configuration errors.
+6. Connect a client to `https://<project>.vercel.app/mcp`.
+
+For a first test a dummy `GARMIN_PERSONAL_API_KEY` is enough: login, consent and the
+tool list work, and tool calls fail cleanly with a Garmin 401. Put the real key in
+only once the rest works.
+
+Keep Deployment Protection on its default (previews only). The production URL must
+stay public so that clients can reach it; the OAuth flow is what protects it.
+
+Known differences from Azure: Vercel may run several instances at once, so the
+5-minute cache and the single-use check on authorization codes (which PKCE also
+covers) apply per instance, and each new instance asks Garmin for its own token.
+
 ## Deploying to Azure _(not yet run)_
 
 Target: Azure Container Apps, Consumption plan, scale to zero, at most one replica.

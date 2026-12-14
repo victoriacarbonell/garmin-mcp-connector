@@ -11,15 +11,12 @@ import sys
 
 import uvicorn
 
-from .app import build_app
+from .app import build_app, configure_logging
 from .config import ConfigError, load_dotenv, load_settings
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    # The HTTP library logs every outgoing request line at INFO; keep the log to
-    # our own events.
-    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    configure_logging()
     load_dotenv()
     try:
         settings = load_settings()  # fail early and clearly if something is missing

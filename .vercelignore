@@ -1,0 +1,15 @@
+# Never upload secrets or local files when deploying with the Vercel CLI.
+.env
+.env.*
+!.env.example
+*.key
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.fit
+*.zip
+data/
+.idea/
+.vscode/
+CLAUDE.md
