@@ -19,6 +19,8 @@ Single user, no database, no stored history.
 It is a standard remote MCP server (Streamable HTTP with MCP-spec authorization), so it
 is not tied to one assistant: any compliant client can connect.
 
+Want it for your own Garmin data? See [Run your own instance](#run-your-own-instance).
+
 > **Current status.** Phases 1 and 2 are implemented and covered by automated tests that
 > use fakes.
 >
@@ -219,6 +221,38 @@ The endpoint is `http://localhost:8000/mcp`, as when running with Python. Notes:
 Checked on Windows with Docker Desktop: the image builds, and the container starts and
 answers `http://localhost:8000/healthz` with `ok`. The GitHub login through the container
 has not been tested yet.
+
+## Run your own instance
+
+Each instance serves one person: the GitHub account set in `GITHUB_ALLOWED_USER_ID`,
+with that person's Garmin key. To use the connector with your own data, run your own
+copy. Do not use someone else's instance, and do not share your Garmin key: it gives
+access to your health data.
+
+You need:
+
+- **A Garmin Connect account** and a Personal API key: Garmin Connect Web > Personal API
+  Key > Create Key. It is shown only once; keep it like a password.
+- **A GitHub account**, the one you will log in with, and its numeric id: the `id`
+  field of `https://api.github.com/users/<your-username>`.
+- **A Vercel account.** The free Hobby plan is enough.
+- **An MCP client**, for example Claude. Claude's Free plan allows one custom connector.
+
+Steps:
+
+1. Fork this repository into your GitHub account.
+2. Generate a signing key, a long random secret that only your instance knows:
+   `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+3. Follow [One-time setup](#one-time-setup) with your fork, your Garmin key, that
+   signing key, your own GitHub OAuth App and your own GitHub id.
+4. Connect your client as in [Connecting a client](#connecting-a-client).
+
+To get later updates, press **Sync fork** on your fork in GitHub; Vercel redeploys on
+its own.
+
+Running your own unmodified copy for a noncommercial purpose is what the license
+allows. Modifying it, sharing copies or any commercial use is not; see
+[License and disclaimer](#license-and-disclaimer).
 
 ## Deploying to Vercel
 
