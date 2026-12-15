@@ -1,7 +1,7 @@
 name: Tests
 
 # Runs the test suite on every push and pull request. The tests use fakes, so
-# they need no secrets and never contact Garmin, GitHub or Azure.
+# they need no secrets and never contact Garmin, GitHub or Vercel.
 on:
   push:
     branches: [main]

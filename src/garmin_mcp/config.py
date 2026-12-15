@@ -1,7 +1,7 @@
 """Configuration read from environment variables.
 
 Everything sensitive comes in through environment variables: locally from a
-`.env` file (ignored by git) and on Azure from Container Apps secrets. That way
+`.env` file (ignored by git) and on Vercel from the project's environment variables. That way
 the same code runs in both places unchanged.
 """
 
@@ -24,7 +24,7 @@ class ConfigError(Exception):
 class AuthSettings:
     """Everything the built-in OAuth authorization server needs."""
 
-    public_url: str  # where clients reach this server, e.g. https://xyz.azurecontainerapps.io
+    public_url: str  # where clients reach this server, e.g. https://<project>.vercel.app
     signing_key: str  # signs every token; rotating it logs every client out
     github_client_id: str
     github_client_secret: str

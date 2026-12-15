@@ -279,7 +279,7 @@ async def _cycle_section(call: Any) -> Any:
         raise
 
 
-# The owner lives in Spain. The server runs in UTC on Azure, so "today" is
+# The owner lives in Spain. The hosting platform runs in UTC, so "today" is
 # computed in Spanish time; otherwise it would still be yesterday between
 # midnight and 01:00 (02:00 in summer).
 OWNER_TIMEZONE = ZoneInfo("Europe/Madrid")

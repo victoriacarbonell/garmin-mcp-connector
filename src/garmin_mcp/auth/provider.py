@@ -52,9 +52,10 @@ class GarminOAuthProvider:
         self._clients = clients
         self._subject = str(settings.github_allowed_user_id)
         # Codes already exchanged, kept for their 60-second lifetime so a stolen
-        # code cannot be used twice. Memory is fine here: the container cannot
-        # scale to zero in the seconds between issuing a code and its exchange,
-        # and PKCE already protects the code if it ever did.
+        # code cannot be used twice. The record is in memory, so it only covers
+        # this instance: if the platform runs several at once, a code could be
+        # replayed on another one. PKCE still protects it, because exchanging a
+        # code also requires the verifier that only the real client holds.
         self._used_codes: dict[str, float] = {}
 
     # --- clients -----------------------------------------------------------

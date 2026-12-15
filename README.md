@@ -1,7 +1,7 @@
 # Garmin MCP connector
 
-> 🚧 **Work in progress.** This project is not finished yet: it works locally with real
-> data, a real GitHub login and Claude Code, but it has not been deployed yet.
+> 🚧 **Work in progress.** It is deployed on Vercel and used from Claude on the web and
+> on mobile, but it is still evolving.
 
 A personal, read-only [MCP](https://modelcontextprotocol.io) server that lets an AI
 assistant read **my own** Garmin data through the official Garmin Connect Personal API.
@@ -21,8 +21,10 @@ is not tied to one assistant: any compliant client can connect.
 >     `401`.
 >   - Claude Code as a client: login through `/mcp` and real questions answered with
 >     the right tools.
-> - **Not yet verified:** the Azure deployment, and Claude on the web or mobile (they
->   need the deployed, public URL).
+> - **Verified on Vercel (December 2026):** the deployment, the GitHub login and consent
+>   screen on the public URL, and Claude as a custom connector, on the web and in the
+>   iPhone app.
+> - **Not yet verified:** ChatGPT and VS Code as clients, and the Docker image.
 > - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a
 >   browser cannot use it. Clients that connect from a server, such as Claude, are not
 >   affected.
@@ -72,6 +74,10 @@ Worth knowing from the real API:
 ## How it is built
 
 ```
+asgi.py            entry point that Vercel loads (builds the app from env variables)
+vercel.json        Vercel settings: functions run in Frankfurt (fra1)
+.vercelignore      keeps .env and local files out of Vercel CLI uploads
+Dockerfile         container image to run the server anywhere else (see below)
 src/garmin_mcp/
   config.py        settings from environment variables
   garmin.py        official Garmin client + token renewal, cache, safe errors
@@ -87,8 +93,8 @@ src/garmin_mcp/
 
 Design rules:
 
-- **Nothing is stored.** The container scales to zero, so tokens, client registrations
-  and login state are signed tokens, not rows in a database.
+- **Nothing is stored.** Instances start and stop on demand (scale to zero), so tokens,
+  client registrations and login state are signed tokens, not rows in a database.
 - **No health data in logs.** Logs contain tool name, outcome and duration only.
 - **No account identifiers in responses.** Names, profile ids and profile image URLs
   are removed before data reaches the assistant.
@@ -170,130 +176,112 @@ through the GitHub login and the consent screen. The server must be running when
 Claude Code uses the tools. Claude on the web and on mobile connect from Anthropic's
 servers instead, so they need the deployed, public URL (see below).
 
-## Trying it on Vercel _(not yet run)_
+## Running with Docker _(not yet run)_
 
-A lighter alternative to Azure, being evaluated. On the free Hobby plan Vercel
-pauses a project that exceeds its limits instead of charging, so no budget alert is
-needed. `asgi.py` is the entry point, `vercel.json` pins the functions to Frankfurt
-(`fra1`) and `.vercelignore` keeps `.env` out of CLI uploads.
+The `Dockerfile` is not used by Vercel. It packages the same server as a container
+image, so it can run on a laptop or on any platform that runs containers, without
+depending on Vercel. The image installs only the package and its dependencies, holds
+no secrets (they arrive as environment variables at run time) and runs as an
+unprivileged user.
 
-1. In Vercel, import this GitHub repository as a new project. No build settings are
-   needed: Vercel reads `[tool.vercel]` in `pyproject.toml`.
+```bash
+docker build -t garmin-mcp .
+docker run --rm -p 8000:8000 --env-file .env garmin-mcp
+```
+
+The endpoint is `http://localhost:8000/mcp`, as when running with Python. Notes:
+
+- Inside the container the server listens on `0.0.0.0`, so authorization must be on:
+  the server refuses to start with `GARMIN_MCP_AUTH_DISABLED=1`. Use the same `.env` as
+  for local runs, with `GARMIN_MCP_PUBLIC_URL=http://localhost:8000` and the GitHub
+  OAuth App whose redirect URI is `http://localhost:8000/auth/github/callback`.
+- Do not set `GARMIN_MCP_HOST` in that `.env`: the image sets it to `0.0.0.0`, and
+  `127.0.0.1` would make the server unreachable from outside the container.
+- `--env-file` passes values literally, so do not put quotes around them in `.env`.
+
+The settings the image uses (listening on `0.0.0.0` with authorization on, and the
+refusal to start without it) were checked by running the server directly; the image
+itself has not been built yet.
+
+## Deploying to Vercel
+
+### Why Vercel
+
+The first plan was Azure Container Apps: a container image in GitHub Container Registry,
+the Consumption plan scaled to zero, and a GitHub Actions workflow logging in to Azure
+with OIDC. That setup was written but never run. Before the first deployment it was
+replaced by Vercel, for these reasons:
+
+- **Cost without surprises.** Azure's monthly free grant is a quota, not a cap: going
+  over it is billed, so it needed a budget alert, which only warns. Vercel's Hobby plan
+  pauses the project instead of charging.
+- **Less to operate.** A push to `main` deploys, with HTTPS included. There is no image
+  registry, registry token or Azure identity to maintain.
+- **Data location.** Functions can be pinned to Frankfurt (`fra1`) on the free plan,
+  which matters for health data.
+- **It fit the design.** The server was already stateless and built to scale to zero,
+  so it runs as Vercel Functions with no change to its logic: only an entry point
+  (`asgi.py`) was added.
+
+The trade-offs are listed under "Limits of running on Vercel" below. Hobby is also for
+non-commercial use only, which matches a personal connector. The `Dockerfile` keeps the
+server portable if it ever has to move.
+
+### How Vercel runs it
+
+- Vercel's Python runtime imports `asgi.py` (declared in `[tool.vercel]` in
+  `pyproject.toml`) and serves its `app` variable, a standard ASGI application.
+  `python -m garmin_mcp` is never run there.
+- Every request is routed to that app, so `/mcp`, `/authorize`, the `.well-known`
+  metadata and `/healthz` all reach it, with no rewrites.
+- Each instance runs the app's startup step (lifespan), which the MCP endpoint needs,
+  when it starts.
+- Configuration comes only from the project's environment variables, set for the
+  Production environment only. Preview deployments get no secrets.
+- `vercel.json` pins the functions to Frankfurt; every push to `main` deploys to
+  production.
+
+### One-time setup
+
+1. In Vercel, import this GitHub repository as a new project. When Vercel asks for
+   access to GitHub, allow only this repository. No build settings are needed: Vercel
+   reads `[tool.vercel]` in `pyproject.toml`.
 2. The first deployment fails because configuration is missing; that is expected. Note
-   the production URL, e.g. `https://<project>.vercel.app`.
-3. Create a GitHub OAuth App for it, with callback
-   `https://<project>.vercel.app/auth/github/callback`.
-4. In the project, under Settings > Environment Variables, add the variables from
+   the production domain under Settings > Domains, e.g. `https://<project>.vercel.app`.
+   Do not use the per-deployment URLs with a random suffix: they change every time.
+3. Create a GitHub OAuth App for it (GitHub > Settings > Developer settings > OAuth
+   Apps). Homepage URL: the production URL. Redirect URI:
+   `https://<project>.vercel.app/auth/github/callback`. Leave wildcard matching and the
+   device flow off.
+4. In the Vercel project, under Settings > Environment Variables, add the variables from
    `.env.example`, **for the Production environment only**, so that preview
    deployments never receive the secrets. Set `GARMIN_MCP_PUBLIC_URL` to the
    production URL, with no trailing slash and no path.
-5. Redeploy. Check `https://<project>.vercel.app/healthz` (expects `ok`) and the
-   runtime logs for `starting` or configuration errors.
-6. Connect a client to `https://<project>.vercel.app/mcp`.
-
-For a first test a dummy `GARMIN_PERSONAL_API_KEY` is enough: login, consent and the
-tool list work, and tool calls fail cleanly with a Garmin 401. Put the real key in
-only once the rest works.
+5. Redeploy (Deployments > latest > Redeploy). `https://<project>.vercel.app/healthz`
+   must answer `ok`. If it does not, the project's Logs tab shows the reason; a missing
+   variable appears as a `ConfigError` naming it.
 
 Keep Deployment Protection on its default (previews only). The production URL must
 stay public so that clients can reach it; the OAuth flow is what protects it.
 
-Known differences from Azure: Vercel may run several instances at once, so the
-5-minute cache and the single-use check on authorization codes (which PKCE also
-covers) apply per instance, and each new instance asks Garmin for its own token.
-
-## Deploying to Azure _(not yet run)_
-
-Target: Azure Container Apps, Consumption plan, scale to zero, at most one replica.
-Image in GitHub Container Registry, deployed by the manual **Deploy** workflow.
-
-Cost: the Consumption plan includes a monthly free grant per subscription (180,000
-vCPU-seconds, 360,000 GiB-seconds and 2 million requests, per Microsoft's pricing page
-at the time of writing). A connector used by one person and scaled to zero is expected
-to stay inside it. That is a quota, not a spending cap, hence the budget alert below.
-
-### One-time setup
-
-Requires an Azure subscription and the
-[Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli). The commands below
-are for bash (Git Bash on Windows).
-
-```bash
-az login
-az extension add --name containerapp --upgrade
-az provider register --namespace Microsoft.App
-az provider register --namespace Microsoft.OperationalInsights   # Log Analytics
-```
-
-Then create the resource group and the environment. The environment also creates a Log
-Analytics workspace, which keeps the logs for 30 days (they hold no health data, see
-"Reading the logs").
-
-```bash
-RG=rg-garmin-mcp
-ENVIRONMENT=cae-garmin-mcp
-APP=garmin-mcp
-LOCATION=westeurope
-
-az group create --name $RG --location $LOCATION
-az containerapp env create --name $ENVIRONMENT --resource-group $RG --location $LOCATION
-
-# The public URL is known before the app exists: <app>.<environment default domain>
-DOMAIN=$(az containerapp env show --name $ENVIRONMENT --resource-group $RG --query properties.defaultDomain -o tsv)
-PUBLIC_URL="https://$APP.$DOMAIN"
-echo $PUBLIC_URL
-```
-
-Create a **second** GitHub OAuth App for production, with callback
-`<PUBLIC_URL>/auth/github/callback` (an OAuth App allows a single callback URL).
-
-Run the **Deploy** workflow once so the image exists (its deploy job will fail until the
-app is created; that is expected). Then create a GitHub personal access token
-(**classic**: fine-grained tokens do not work with the container registry) with only
-`read:packages`, so Azure can pull the private image, and create the app:
-
-```bash
-az containerapp create \
-  --name $APP --resource-group $RG --environment $ENVIRONMENT \
-  --image ghcr.io/victoriacarbonell/garmin-mcp-connector:latest \
-  --registry-server ghcr.io --registry-username victoriacarbonell --registry-password <READ_PACKAGES_TOKEN> \
-  --ingress external --target-port 8000 \
-  --min-replicas 0 --max-replicas 1 --cpu 0.25 --memory 0.5Gi \
-  --secrets garmin-key=<GARMIN_KEY> signing-key=<SIGNING_KEY> github-client-secret=<GITHUB_CLIENT_SECRET> \
-  --env-vars \
-    GARMIN_PERSONAL_API_KEY=secretref:garmin-key \
-    GARMIN_MCP_SIGNING_KEY=secretref:signing-key \
-    GITHUB_CLIENT_SECRET=secretref:github-client-secret \
-    GITHUB_CLIENT_ID=<GITHUB_CLIENT_ID> \
-    GITHUB_ALLOWED_USER_ID=<NUMERIC_ID> \
-    GARMIN_MCP_PUBLIC_URL=$PUBLIC_URL
-```
-
-Type the secrets in a terminal you trust and clear the shell history afterwards, or set
-them in the Azure Portal (Container App > Secrets) instead.
-
-`--min-replicas 0 --max-replicas 1` is what keeps the cost at zero when idle and bounded
-when busy. One replica is also required by the design: authorization codes are tracked
-in memory for their 60-second lifetime.
-
-For later deployments, let GitHub Actions log in to Azure without a stored password
-(OIDC): create an app registration with a federated credential for this repository,
-give it the Contributor role on the resource group, and add to the repository:
-
-- Secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
-- Variables: `AZURE_CONTAINER_APP`, `AZURE_RESOURCE_GROUP`
-
-### Budget alert
-
-Azure Portal > Cost Management > Budgets > Add. Scope: the subscription. Amount: 1 EUR,
-monthly. Alerts at 50 % and 100 % of actual cost, sent to your email. The alert only
-notifies; it does not stop spending.
-
 ### Connecting a client
 
-Give the client the URL `<PUBLIC_URL>/mcp`. It discovers the rest and opens the GitHub
-login and the consent screen in a browser. In Claude this is done under Settings >
-Connectors > Add custom connector. Steps for other clients have not been verified here.
+Give the client the URL `https://<project>.vercel.app/mcp`. It discovers the rest and
+opens the GitHub login and the consent screen in a browser. On the consent screen,
+check that access goes to the client you expect before pressing **Allow**.
+
+- **Claude on the web:** Settings > Connectors > Add custom connector, with that URL and
+  no OAuth credentials or headers.
+- **Claude on iPhone:** nothing to set up; the connector added on the web is available
+  in the app with the same account.
+- **Claude Code:** `claude mcp add --transport http --scope user garmin-vercel <url>`,
+  then `/mcp` inside Claude Code to authenticate.
+
+### Limits of running on Vercel
+
+Vercel may run several instances at once, so the 5-minute cache and the single-use
+check on authorization codes (which PKCE also covers) apply per instance, and each new
+instance asks Garmin for its own token.
 
 ## Maintenance
 
@@ -304,42 +292,20 @@ when creating it). Symptom if missed: every tool fails with
 `Garmin returned HTTP 401 ... The Garmin key may have expired`.
 
 1. Garmin Connect Web > Personal API Key: delete the old key and create a new one.
-2. Replace the secret and restart:
-
-```bash
-az containerapp secret set --name garmin-mcp --resource-group rg-garmin-mcp --secrets garmin-key=<NEW_KEY>
-az containerapp revision restart --name garmin-mcp --resource-group rg-garmin-mcp \
-  --revision $(az containerapp revision list --name garmin-mcp --resource-group rg-garmin-mcp --query "[0].name" -o tsv)
-```
+2. Vercel project > Settings > Environment Variables: edit `GARMIN_PERSONAL_API_KEY`
+   (Production) with the new key.
+3. Redeploy: Deployments > latest > Redeploy.
 
 Clients stay connected: the Garmin key and the clients' tokens are independent.
 Locally, just edit `.env` and restart.
-
-### The registry token expires _(not yet run)_
-
-Azure pulls the private image with the `read:packages` token every time the app starts
-from zero. If the token expires, the running app keeps working, but the next cold start
-fails to pull the image and the app stays down. GitHub emails before the token expires.
-
-1. GitHub > Settings > Developer settings > Personal access tokens (classic): regenerate
-   the token, keeping only `read:packages`.
-2. Give it to Azure:
-
-```bash
-az containerapp registry set --name garmin-mcp --resource-group rg-garmin-mcp \
-  --server ghcr.io --username victoriacarbonell --password <NEW_READ_PACKAGES_TOKEN>
-```
-
 ### Logging every client out
 
-Replace `signing-key` the same way as above with a newly generated value. Every client
-must authorize again. Do this if a device with a connected client is lost.
-
+Replace `GARMIN_MCP_SIGNING_KEY` in Vercel with a newly generated value and redeploy.
+Every client must authorize again. Do this if a device with a connected client is lost.
 ### Changing the allowed GitHub account
 
-Update `GITHUB_ALLOWED_USER_ID`. Tokens issued to the previous account stop working
-immediately.
-
+Update `GITHUB_ALLOWED_USER_ID` in Vercel and redeploy. Tokens issued to the previous
+account stop working immediately.
 ### Updating dependencies
 
 ```bash
@@ -352,12 +318,8 @@ SDK internals described in `app.py`.
 
 ### Reading the logs
 
-```bash
-az containerapp logs show --name garmin-mcp --resource-group rg-garmin-mcp --follow
-```
-
-Expect lines such as `tool=list_activities outcome=ok ms=412`. Health data never
-appears there; if it ever does, treat it as a bug.
+Vercel project > Logs. Expect lines such as `tool=list_activities outcome=ok ms=412`.
+Health data never appears there; if it ever does, treat it as a bug.
 
 ## Terms of use
 
