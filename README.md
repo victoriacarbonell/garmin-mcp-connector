@@ -24,7 +24,10 @@ is not tied to one assistant: any compliant client can connect.
 > - **Verified on Vercel (December 2026):** the deployment, the GitHub login and consent
 >   screen on the public URL, and Claude as a custom connector, on the web and in the
 >   iPhone app.
-> - **Not yet verified:** ChatGPT and VS Code as clients, and the Docker image.
+> - **Verified with Docker (December 2026):** the image builds and the container starts and
+>   answers `/healthz`, on Windows with Docker Desktop.
+> - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
+>   container.
 > - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a
 >   browser cannot use it. Clients that connect from a server, such as Claude, are not
 >   affected.
@@ -176,13 +179,16 @@ through the GitHub login and the consent screen. The server must be running when
 Claude Code uses the tools. Claude on the web and on mobile connect from Anthropic's
 servers instead, so they need the deployed, public URL (see below).
 
-## Running with Docker _(not yet run)_
+## Running with Docker
 
 The `Dockerfile` is not used by Vercel. It packages the same server as a container
 image, so it can run on a laptop or on any platform that runs containers, without
 depending on Vercel. The image installs only the package and its dependencies, holds
 no secrets (they arrive as environment variables at run time) and runs as an
 unprivileged user.
+
+Run these from the repository folder, with Docker Desktop open and its engine running
+(otherwise `docker` fails with `failed to connect to the docker API`):
 
 ```bash
 docker build -t garmin-mcp .
@@ -199,9 +205,9 @@ The endpoint is `http://localhost:8000/mcp`, as when running with Python. Notes:
   `127.0.0.1` would make the server unreachable from outside the container.
 - `--env-file` passes values literally, so do not put quotes around them in `.env`.
 
-The settings the image uses (listening on `0.0.0.0` with authorization on, and the
-refusal to start without it) were checked by running the server directly; the image
-itself has not been built yet.
+Checked on Windows with Docker Desktop: the image builds, and the container starts and
+answers `http://localhost:8000/healthz` with `ok`. The GitHub login through the container
+has not been tested yet.
 
 ## Deploying to Vercel
 
