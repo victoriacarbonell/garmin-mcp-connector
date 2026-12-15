@@ -13,3 +13,6 @@ data/
 .idea/
 .vscode/
 CLAUDE.md
+
+# README images: not needed by the server
+docs/

@@ -11,7 +11,7 @@ WORKDIR /app
 
 # Install the project and its dependencies. No secrets are involved in the
 # build: every secret arrives as an environment variable at run time.
-COPY pyproject.toml ./
+COPY pyproject.toml LICENSE ./
 COPY src ./src
 RUN pip install .
 

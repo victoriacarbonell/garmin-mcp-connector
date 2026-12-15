@@ -1,8 +1,13 @@
-<p align="center">
-  <img src="src/garmin_mcp/static/logo.svg" width="128" alt="Garmin MCP connector logo: an activity ring with a heart-rate line">
-</p>
+<h1 align="center">
+  <img src="docs/assets/banner.svg" alt="garmin-mcp-connector: my Garmin data, read-only, in Claude and other AI apps" width="100%">
+</h1>
 
-# Garmin MCP connector
+<p align="center">
+  <a href="https://github.com/victoriacarbonell/garmin-mcp-connector/actions/workflows/tests.yml"><img src="https://github.com/victoriacarbonell/garmin-mcp-connector/actions/workflows/tests.yml/badge.svg" alt="Tests status"></a>
+  <img src="https://img.shields.io/badge/python-3.12%2B-3776AB" alt="Python 3.12 or newer">
+  <img src="https://img.shields.io/badge/deployed%20on-Vercel-000000" alt="Deployed on Vercel">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict-F472B6" alt="License: PolyForm Strict 1.0.0"></a>
+</p>
 
 > ✅ **Ready to use.** It is deployed on Vercel and in use from Claude on the web and on
 > mobile.
@@ -85,6 +90,7 @@ asgi.py            entry point that Vercel loads (builds the app from env variab
 vercel.json        Vercel settings: functions run in Frankfurt (fra1)
 .vercelignore      keeps .env and local files out of Vercel CLI uploads
 Dockerfile         container image to run the server anywhere else (see below)
+docs/assets/       README banner and the repository's social preview image
 src/garmin_mcp/
   config.py        settings from environment variables
   garmin.py        official Garmin client + token renewal, cache, safe errors
@@ -341,12 +347,26 @@ assistant's provider.
 
 ## License and disclaimer
 
-© Victoria Carbonell Sánchez. All rights reserved.
+Copyright © 2026 Victoria Carbonell Sánchez.
 
-This repository is public as a sample of my work. It is a personal project that I run
-for myself with my own Garmin key: it is not a product or a service, no hosted instance
-is offered to anyone else, and no permission is granted to use, modify or distribute
-the code.
+This project is **source-available** under the
+[PolyForm Strict License 1.0.0](LICENSE). In short (the [license text](LICENSE) is what
+counts):
+
+- **You may** read the code and run it, unmodified, for a noncommercial purpose, such as
+  your own instance for your own Garmin data.
+- **You may not** sell it or use it commercially, share or distribute copies of it, or
+  modify it or publish works based on it.
+
+GitHub's terms let anyone view this public repository and fork it on GitHub; the
+license grants nothing beyond that. It is not an open-source license. To ask for any
+other use, [open an issue](https://github.com/victoriacarbonell/garmin-mcp-connector/issues).
+
+I run it for myself, with my own Garmin key. No hosted instance is offered to anyone
+else: to use it, deploy your own with your own key. Garmin's Personal API is meant for
+each person to access their own data.
 
 Not affiliated with, endorsed by or sponsored by Garmin. "Garmin" and "Garmin Connect"
-are trademarks of Garmin Ltd. or its subsidiaries.
+are trademarks of Garmin Ltd. or its subsidiaries, used here only to describe what the
+software connects to. The logo and banner are original artwork and do not use Garmin's
+logos.

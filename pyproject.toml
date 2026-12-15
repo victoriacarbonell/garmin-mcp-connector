@@ -7,6 +7,9 @@ name = "garmin-mcp-connector"
 version = "0.1.0"
 description = "Personal read-only MCP connector for the Garmin Connect Personal API"
 requires-python = ">=3.12"
+# PolyForm Strict is not on the SPDX list, hence the LicenseRef- form.
+license = "LicenseRef-PolyForm-Strict-1.0.0"
+license-files = ["LICENSE"]
 dependencies = [
     # Official MCP SDK. In 2.x, FastMCP was renamed to MCPServer.
     "mcp>=2.3,<3",
