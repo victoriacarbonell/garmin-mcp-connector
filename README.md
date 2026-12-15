@@ -4,8 +4,8 @@
 
 # Garmin MCP connector
 
-> 🚧 **Work in progress.** It is deployed on Vercel and used from Claude on the web and
-> on mobile, but it is still evolving.
+> ✅ **Ready to use.** It is deployed on Vercel and in use from Claude on the web and on
+> mobile.
 
 A personal, read-only [MCP](https://modelcontextprotocol.io) server that lets an AI
 assistant read **my own** Garmin data through the official Garmin Connect Personal API.
