@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1E1B4B"/>
+      <stop offset="1" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FDBA74"/>
+      <stop offset="1" stop-color="#F472B6"/>
+    </linearGradient>
+  </defs>
+  <!-- App tile -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Activity ring: faint track plus a 3/4 progress arc starting at 12 o'clock -->
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="34"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="url(#ring)" stroke-width="34"
+          stroke-linecap="round" stroke-dasharray="707 943" transform="rotate(-90 256 256)"/>
+  <!-- Heart-rate pulse across the dial -->
+  <polyline points="150,262 204,262 228,206 258,326 286,226 306,262 362,262"
+            fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Connector node at the end of the arc (the "MCP" link) -->
+  <circle cx="106" cy="256" r="22" fill="#FFFFFF"/>
+</svg>

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src/garmin_mcp/static/logo.svg" width="128" alt="Garmin MCP connector logo: an activity ring with a heart-rate line">
+</p>
+
 # Garmin MCP connector
 
 > 🚧 **Work in progress.** It is deployed on Vercel and used from Claude on the web and
@@ -87,6 +91,7 @@ src/garmin_mcp/
   tools.py         tool logic (plain functions, no MCP)
   server.py        exposes the tools over MCP
   app.py           assembles the web app (MCP endpoint + authorization)
+  icons.py         the logo as MCP server icon; static/ holds the image files
   auth/
     provider.py    OAuth logic the MCP SDK calls into
     clients.py     client registration and client metadata documents

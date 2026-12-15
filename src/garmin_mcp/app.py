@@ -24,7 +24,7 @@ from mcp.server.auth.settings import AuthSettings as SdkAuthSettings
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse, Response
+from starlette.responses import FileResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 from .auth.clients import ClientStore
@@ -32,6 +32,7 @@ from .auth.github import build_login_routes
 from .auth.provider import GarminOAuthProvider
 from .auth.tokens import TokenSigner
 from .config import LOOPBACK_HOSTS, AuthSettings, Settings
+from .icons import STATIC_DIR
 from .server import create_mcp_server
 
 # Stateless HTTP: every request stands alone, with no session kept in memory.
@@ -48,6 +49,30 @@ def configure_logging() -> None:
     logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 
+# Public, unauthenticated files: the logo as a favicon, for browsers and for
+# Vercel's dashboard. They reveal nothing about the owner or the data.
+_FAVICONS = {
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/favicon.svg": ("logo.svg", "image/svg+xml"),
+}
+_FAVICON_HEADERS = {
+    "Cache-Control": "public, max-age=86400",
+    # An SVG opened on its own is a document: allow it nothing beyond drawing itself.
+    "Content-Security-Policy": "default-src 'none'",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
+def _favicon_routes() -> list[Route]:
+    def serve(filename: str, media_type: str):
+        async def endpoint(request: Request) -> Response:
+            return FileResponse(STATIC_DIR / filename, media_type=media_type, headers=_FAVICON_HEADERS)
+
+        return endpoint
+
+    return [Route(path, serve(*target), methods=["GET", "HEAD"]) for path, target in _FAVICONS.items()]
+
+
 async def _health(request: Request) -> Response:
     """Unauthenticated liveness check for the hosting platform. Reveals nothing."""
     return PlainTextResponse("ok")
@@ -58,7 +83,7 @@ def build_app(settings: Settings) -> Starlette:
         app = create_mcp_server().streamable_http_app(host=settings.host, **_HTTP_OPTIONS)
     else:
         app = _build_authorized_app(settings, settings.auth)
-    app.router.routes.insert(0, Route("/healthz", _health, methods=["GET"]))
+    app.router.routes[0:0] = [Route("/healthz", _health, methods=["GET"]), *_favicon_routes()]
     return app
 
 

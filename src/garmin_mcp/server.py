@@ -23,6 +23,7 @@ from mcp.types import ToolAnnotations
 from . import tools
 from .config import load_settings
 from .garmin import GarminError, GarminService
+from .icons import server_icons
 
 logger = logging.getLogger("garmin_mcp")
 
@@ -71,7 +72,9 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
     `auth_options` are passed straight to MCPServer (`auth=` and
     `auth_server_provider=`); with none, the server has no authorization.
     """
-    mcp = MCPServer("garmin", title="Garmin (personal)", instructions=INSTRUCTIONS, **auth_options)
+    mcp = MCPServer(
+        "garmin", title="Garmin (personal)", instructions=INSTRUCTIONS, icons=server_icons(), **auth_options
+    )
 
     @mcp.tool(title="List activities", annotations=READ_ONLY)
     async def list_activities(
