@@ -259,8 +259,11 @@ That makes five values: `GARMIN_PERSONAL_API_KEY`, `GARMIN_MCP_SIGNING_KEY`,
 Deploy your own fork. A fork stays linked to this repository, so you can get updates
 with one click.
 
-[![1. Fork on GitHub](https://img.shields.io/badge/1.%20Fork%20on-GitHub-181717?logo=github&style=for-the-badge)](https://github.com/victoriacarbonell/garmin-mcp-connector/fork)
-[![2. Import into Vercel](https://img.shields.io/badge/2.%20Import%20into-Vercel-000000?logo=vercel&style=for-the-badge)](https://vercel.com/new)
+<p>
+  <a href="https://github.com/victoriacarbonell/garmin-mcp-connector/fork"><img src="docs/assets/button-fork.svg" alt="Step 1: Fork on GitHub" width="480"></a>
+  <br>
+  <a href="https://vercel.com/new"><img src="docs/assets/button-vercel.svg" alt="Step 2: Import into Vercel" width="480"></a>
+</p>
 
 1. **Fork on GitHub** opens GitHub's fork page: press **Create fork**. Forks of a public
    repository are public; GitHub's terms allow them.

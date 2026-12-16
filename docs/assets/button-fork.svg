@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="602" height="94" viewBox="0 0 602 94" role="img" aria-label="Step 1: Fork on GitHub">
+  <title>Step 1: Fork on GitHub</title>
+  <style>
+    @keyframes nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-14px); } }
+    @keyframes pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.95; } }
+    .arrow { animation: nudge 1.1s ease-in-out infinite; }
+    .glow { animation: pulse 1.6s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { .arrow, .glow { animation: none; } }
+  </style>
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2D333B"/><stop offset="1" stop-color="#1C2128"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F472B6"/><stop offset="1" stop-color="#FB923C"/></linearGradient>
+  </defs>
+  <!-- pulsing glow around the button -->
+  <rect class="glow" x="4" y="4" width="394" height="80" rx="20" fill="none" stroke="url(#accent)" stroke-width="4"/>
+  <!-- the button: a darker base gives it depth -->
+  <rect x="8" y="13" width="386" height="72" rx="16" fill="#000000" fill-opacity="0.35"/>
+  <rect x="8" y="8" width="386" height="72" rx="16" fill="url(#face)" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.5"/>
+  <circle cx="54" cy="44" r="20" fill="url(#accent)"/>
+  <text x="54" y="52" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">1</text>
+  <g transform="translate(92 28)" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round">
+    <circle cx="6" cy="5" r="4"/><circle cx="22" cy="5" r="4"/><circle cx="14" cy="27" r="4"/>
+    <path d="M6 9v3a5 5 0 0 0 5 5h6a5 5 0 0 0 5-5V9M14 17v6"/></g>
+  <text x="138" y="53" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#FFFFFF">Fork on GitHub</text>
+  <!-- bouncing arrow pointing at the button -->
+  <g class="arrow">
+    <path d="M458 44 H416 M432 29 L416 44 L432 59" fill="none" stroke="#F472B6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="472" y="53" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#F472B6">click here</text>
+  </g>
+</svg>
