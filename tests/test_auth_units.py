@@ -119,7 +119,7 @@ def test_non_loopback_redirect_still_needs_an_exact_match():
 @pytest.fixture
 def env(monkeypatch):
     for name in list(config.os.environ):
-        if name.startswith(("GARMIN_", "GITHUB_")):
+        if name.startswith(("GARMIN_", "GITHUB_", "VERCEL_")):
             monkeypatch.delenv(name)
     monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", "key")
     return monkeypatch
@@ -151,3 +151,15 @@ def test_public_url_must_be_https_and_key_long_enough(env):
     env.setenv("GARMIN_MCP_SIGNING_KEY", "short")
     with pytest.raises(config.ConfigError, match="at least"):
         config.load_settings()
+
+
+def test_public_url_defaults_to_the_vercel_production_domain(env):
+    env.setenv("GITHUB_CLIENT_ID", "a")
+    env.setenv("GITHUB_CLIENT_SECRET", "b")
+    env.setenv("GITHUB_ALLOWED_USER_ID", "1")
+    env.setenv("GARMIN_MCP_SIGNING_KEY", "k" * 40)
+    env.setenv("VERCEL_PROJECT_PRODUCTION_URL", "garmin-mcp-friend.vercel.app")
+    assert config.load_settings().auth.public_url == "https://garmin-mcp-friend.vercel.app"
+    # An explicit value always wins.
+    env.setenv("GARMIN_MCP_PUBLIC_URL", "https://custom.example")
+    assert config.load_settings().auth.public_url == "https://custom.example"

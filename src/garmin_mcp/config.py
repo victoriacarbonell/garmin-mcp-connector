@@ -87,6 +87,10 @@ def _load_auth() -> AuthSettings | None:
         "GITHUB_ALLOWED_USER_ID",
     )
     values = {name: _env(name) for name in names}
+    if not values["GARMIN_MCP_PUBLIC_URL"] and _env("VERCEL_PROJECT_PRODUCTION_URL"):
+        # On Vercel the production domain is known at run time (without the scheme),
+        # so a one-click deployment does not need to know its URL in advance.
+        values["GARMIN_MCP_PUBLIC_URL"] = "https://" + _env("VERCEL_PROJECT_PRODUCTION_URL")
     missing = [name for name, value in values.items() if not value]
     if missing:
         raise ConfigError(

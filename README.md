@@ -235,20 +235,54 @@ You need:
   Key > Create Key. It is shown only once; keep it like a password.
 - **A GitHub account**, the one you will log in with, and its numeric id: the `id`
   field of `https://api.github.com/users/<your-username>`.
-- **A Vercel account.** The free Hobby plan is enough.
+- **A Vercel account, created before you start**: go to `vercel.com/signup`, choose the
+  free Hobby plan and sign up with **Continue with GitHub**, so that Vercel can see your
+  repositories.
 - **An MCP client**, for example Claude. Claude's Free plan allows one custom connector.
 
-Steps:
+### 1. Prepare your values
 
-1. Fork this repository into your GitHub account.
-2. Generate a signing key, a long random secret that only your instance knows:
+1. Your Garmin Personal API key and your numeric GitHub id, from the list above.
+2. A signing key, a long random secret that only your instance knows:
    `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-3. Follow [One-time setup](#one-time-setup) with your fork, your Garmin key, that
-   signing key, your own GitHub OAuth App and your own GitHub id.
-4. Connect your client as in [Connecting a client](#connecting-a-client).
+3. A GitHub OAuth App (GitHub > Settings > Developer settings > OAuth Apps > New). You do
+   not know your URL yet, so for now use `https://example.com` as Homepage URL and
+   `https://example.com/auth/github/callback` as Redirect URI. Copy the Client ID and
+   generate a client secret.
 
-To get later updates, press **Sync fork** on your fork in GitHub; Vercel redeploys on
-its own.
+That makes five values: `GARMIN_PERSONAL_API_KEY`, `GARMIN_MCP_SIGNING_KEY`,
+`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GITHUB_ALLOWED_USER_ID`. You do not need
+`GARMIN_MCP_PUBLIC_URL`: on Vercel the server finds its own URL.
+
+### 2. Deploy
+
+Deploy your own fork. A fork stays linked to this repository, so you can get updates
+with one click.
+
+[![1. Fork on GitHub](https://img.shields.io/badge/1.%20Fork%20on-GitHub-181717?logo=github&style=for-the-badge)](https://github.com/victoriacarbonell/garmin-mcp-connector/fork)
+[![2. Import into Vercel](https://img.shields.io/badge/2.%20Import%20into-Vercel-000000?logo=vercel&style=for-the-badge)](https://vercel.com/new)
+
+1. **Fork on GitHub** opens GitHub's fork page: press **Create fork**. Forks of a public
+   repository are public; GitHub's terms allow them.
+2. **Import into Vercel** opens a new Vercel project: choose your fork from the list.
+   When Vercel asks for access to GitHub, allow only that repository.
+3. On the import screen, open **Environment Variables**, add the five values and press
+   **Deploy**.
+
+To get updates later, press **Sync fork** on your fork in GitHub; Vercel redeploys on its
+own.
+
+### 3. Finish
+
+1. **Point the OAuth App at your URL.** When the deployment finishes, copy your domain
+   from the Vercel project's Settings > Domains, e.g. `https://<project>.vercel.app`. In
+   the OAuth App, set it as Homepage URL and
+   `https://<project>.vercel.app/auth/github/callback` as Redirect URI. No redeploy is
+   needed.
+2. **Check it.** `https://<project>.vercel.app/healthz` must answer `ok`. If it does not,
+   the Vercel project's Logs tab shows the reason; a missing value appears as a
+   `ConfigError` naming it.
+3. **Connect your client** as in [Connecting a client](#connecting-a-client).
 
 Running your own unmodified copy for a noncommercial purpose is what the license
 allows. Modifying it, sharing copies or any commercial use is not; see
@@ -306,8 +340,9 @@ server portable if it ever has to move.
    device flow off.
 4. In the Vercel project, under Settings > Environment Variables, add the variables from
    `.env.example`, **for the Production environment only**, so that preview
-   deployments never receive the secrets. Set `GARMIN_MCP_PUBLIC_URL` to the
-   production URL, with no trailing slash and no path.
+   deployments never receive the secrets. `GARMIN_MCP_PUBLIC_URL` is optional on
+   Vercel: if unset, the server uses the production domain Vercel provides. If you set
+   it, use the production URL with no trailing slash and no path.
 5. Redeploy (Deployments > latest > Redeploy). `https://<project>.vercel.app/healthz`
    must answer `ok`. If it does not, the project's Logs tab shows the reason; a missing
    variable appears as a `ConfigError` naming it.
