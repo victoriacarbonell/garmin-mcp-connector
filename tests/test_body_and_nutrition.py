@@ -18,8 +18,8 @@ class FakeService:
         self.responses = responses
         self.calls = []
 
-    async def call(self, method, *args):
-        self.calls.append((method, args))
+    async def call(self, method, *args, **kwargs):
+        self.calls.append((method, args, kwargs))
         result = self.responses.get(method)
         if isinstance(result, Exception):
             raise result
@@ -120,6 +120,26 @@ def test_nutrition_nothing_logged_is_not_reported_as_zero_intake():
     assert [w.split(":")[0] for w in warnings] == ["food", "hydration"]
 
 
+def test_nutrition_http_500_means_no_food_log_not_an_error():
+    service = FakeService(
+        get_daily_food_logs=GarminError("Garmin returned HTTP 500 for GET /food.", status_code=500),
+        get_daily_hydration=[{"valueInML": 1500.0}],
+    )
+    result = run(tools.get_nutrition(service, "2026-01-15"))
+    assert set(result["garmin_data"]) == {"hydration"}
+    [warning] = result["warnings"]
+    assert "no food log" in warning and "HTTP" not in warning
+
+
+def test_nutrition_other_food_errors_are_still_reported():
+    service = FakeService(
+        get_daily_food_logs=GarminError("Garmin returned HTTP 429 for GET /food.", status_code=429),
+        get_daily_hydration=[{"valueInML": 1500.0}],
+    )
+    [warning] = run(tools.get_nutrition(service, "2026-01-15"))["warnings"]
+    assert "HTTP 429" in warning
+
+
 def test_health_range_returns_hydration_only_on_request():
     service = FakeService(get_daily_hydration=[{"calendarDate": "2026-01-15", "valueInML": 1500.0}])
     run(tools.get_health_range(service, "2026-01-15", "2026-01-16"))
@@ -148,7 +168,9 @@ BODY_BATTERY = [{
         {"bodyBatteryValueDescriptorIndex": 0, "bodyBatteryValueDescriptorKey": "timestamp"},
         {"bodyBatteryValueDescriptorIndex": 1, "bodyBatteryValueDescriptorKey": "bodyBatteryLevel"},
     ],
-    "bodyBatteryValuesArray": [[ms("2026-01-15T07:00:00"), 80], [ms("2026-01-15T07:30:00"), -1]],
+    "bodyBatteryValuesArray": [
+        [ms("2026-01-15T07:00:00"), 80], [ms("2026-01-15T07:20:00"), 74], [ms("2026-01-15T07:30:00"), -1],
+    ],
     "bodyBatteryActivityEvent": [{"eventType": "SLEEP", "bodyBatteryImpact": 60, "timezoneOffset": 1}],
 }]
 SPO2 = {
@@ -179,9 +201,23 @@ def test_intraday_groups_readings_by_spanish_hour():
             {"hour": "00:00", "min": 60, "avg": 60.0, "max": 60},
             {"hour": "09:00", "min": 70, "avg": 75.5, "max": 81},
         ],
-        "body_battery": [{"hour": "08:00", "min": 80, "avg": 80.0, "max": 80}],
+        "body_battery": [{"hour": "08:00", "min": 74, "max": 80}],
         "spo2": [{"hour": "03:00", "min": 95, "avg": 95.0, "max": 95}],
     }
+    # Missing hours are never silent.
+    assert [w.split(" of the")[0] for w in result["warnings"]] == [
+        "heart_rate: readings in only 2", "body_battery: readings in only 1", "spo2: readings in only 1",
+    ]
+    # Without chunks, Garmin sends only a few Body Battery points.
+    assert ("get_daily_body_battery", ("2026-01-15", "2026-01-15"), {"chunks": 24}) in service.calls
+
+
+def test_intraday_full_day_has_no_warning():
+    start = ms("2026-01-14T23:00:00")  # midnight in Spain
+    readings = [[60, start + hour * 3_600_000] for hour in range(24)]
+    service = FakeService(get_daily_heart_rate={**HEART_RATE, "heartRateValues": readings})
+    result = run(tools.get_intraday(service, "2026-01-15", ["heart_rate"]))
+    assert len(result["own_calculations"]["by_hour"]["heart_rate"]) == 24
     assert result["warnings"] == []
 
 

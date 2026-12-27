@@ -37,14 +37,18 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 > - **Verified on Vercel (December 2026):** the deployment, the GitHub login and consent
 >   screen on the public URL, and Claude as a custom connector, on the web and in the
 >   iPhone app.
->   Also, against the real API: sorting by distance in `list_activities`, and activities
->   without coordinates.
+>   Also, against the real API: sorting by distance in `list_activities`, activities
+>   without coordinates, `get_training_summary`, `get_fitness_metrics`,
+>   `get_activity_laps` with a run, and the heart rate and SpO2 of `get_intraday`.
 > - **Verified with Docker (December 2026):** the image builds and the container starts and
 >   answers `/healthz`, on Windows with Docker Desktop.
-> - **Not yet verified against the real API:** `get_training_summary`,
->   `get_fitness_metrics`, `get_activity_laps`, `get_intraday`, `get_body_composition`,
->   `get_nutrition`, `get_health_snapshots`, `hydration` in `get_health_range` and the
->   other `list_activities` filters.
+> - **Verified only without data in the range:** `get_body_composition`,
+>   `get_health_snapshots` and the water in `get_nutrition`.
+> - **Not yet verified against the real API:** the hourly Body Battery in `get_intraday`,
+>   strength sets with repetitions and weight in `get_activity_laps`, `hydration` in
+>   `get_health_range` and the other `list_activities` filters.
+>   Also a food log with entries in `get_nutrition`: Garmin answered HTTP 500 for an account
+>   that had never logged food, so the tool reports that as "no food log".
 > - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
 >   container.
 > - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a

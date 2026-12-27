@@ -694,13 +694,33 @@ _FOOD_SPEC = {
 }  # fmt: skip
 
 
+async def _food_log(service: GarminService, day: str) -> Any:
+    """The food log, or None if Garmin answers HTTP 500.
+
+    That is what it answered for an account that had never logged food. Garmin does
+    not document it, so get_nutrition words it as the likely cause, not as a fact.
+    """
+    try:
+        return await service.call("get_daily_food_logs", day)
+    except GarminError as exc:
+        if exc.status_code == 500:
+            return None
+        raise
+
+
 async def get_nutrition(service: GarminService, day: str) -> dict[str, Any]:
     d = _parse_date(day, "date").isoformat()
     data, warnings = await _sections({
-        "food": service.call("get_daily_food_logs", d),
+        "food": _food_log(service, d),
         "hydration": service.call("get_daily_hydration", d, d),
     })
-    if "food" in data:
+    if "food" in data and data["food"] is None:
+        del data["food"]
+        warnings.append(
+            f"food: there is no food log for {d}. Most likely, food has never been logged in "
+            "Garmin Connect. If it has, Garmin may be failing: try again later."
+        )
+    elif "food" in data:
         data["food"] = _pick(data["food"], _FOOD_SPEC)
         meals = (data["food"] or {}).get("mealDetails") or []
         if not any(meal.get("loggedFoods") for meal in meals):
@@ -712,16 +732,20 @@ async def get_nutrition(service: GarminService, day: str) -> dict[str, Any]:
 
 # --- get_intraday ---------------------------------------------------------------
 
+# Without `chunks`, Garmin sends only a few Body Battery points for the whole day.
+# With it, the lowest and highest reading of each interval: 24 gives one per hour.
+_BODY_BATTERY_CHUNKS = 24
+
 # Metric -> (client method, arguments for a day, summary fields kept, list of
 # readings, list describing its columns, name of the value column).
 _INTRADAY: dict[str, tuple] = {
     "heart_rate": (
-        "get_daily_heart_rate", lambda d: (d,),
+        "get_daily_heart_rate", lambda d: ((d,), {}),
         {"minHeartRate", "maxHeartRate", "restingHeartRate", "lastSevenDaysAvgRestingHeartRate"},
         "heartRateValues", "heartRateValueDescriptors", "heartrate",
     ),
     "body_battery": (
-        "get_daily_body_battery", lambda d: (d, d),
+        "get_daily_body_battery", lambda d: ((d, d), {"chunks": _BODY_BATTERY_CHUNKS}),
         {
             "charged": None,
             "drained": None,
@@ -733,7 +757,7 @@ _INTRADAY: dict[str, tuple] = {
         "bodyBatteryValuesArray", "bodyBatteryValueDescriptorDTOList", "bodybatterylevel",
     ),
     "spo2": (
-        "get_daily_spo2", lambda d: (d,),
+        "get_daily_spo2", lambda d: ((d,), {}),
         {"averageSpO2", "lowestSpO2", "lastSevenDaysAvgSpO2", "avgSleepSpO2"},
         "spO2HourlyAverages", "spO2HourlyAveragesDescriptorList", "spo2level",
     ),
@@ -801,9 +825,12 @@ async def get_intraday(
     unknown = [m for m in selected if m not in _INTRADAY]
     if unknown:
         raise ValueError(f"Invalid metrics: {unknown}. Options: {list(INTRADAY_METRICS)}.")
-    raw, warnings = await _sections({
-        m: service.call(_INTRADAY[m][0], *_INTRADAY[m][1](d)) for m in selected
-    })
+    calls = {}
+    for metric in selected:
+        method, arguments = _INTRADAY[metric][:2]
+        args, kwargs = arguments(d)
+        calls[metric] = service.call(method, *args, **kwargs)
+    raw, warnings = await _sections(calls)
     data: dict[str, Any] = {}
     hourly: dict[str, Any] = {}
     for metric, value in raw.items():
@@ -820,8 +847,13 @@ async def get_intraday(
         hours = _by_hour(value[rows], _columns(value.get(descriptors)), value_name, parsed)
         if hours is None:
             warnings.append(f"{metric}: Garmin sent the readings in an unknown format.")
-        else:
-            hourly[metric] = hours
+            continue
+        if metric == "body_battery":
+            # Only the extremes of each hour are known: their mean is not the average.
+            hours = [{k: v for k, v in h.items() if k != "avg"} for h in hours]
+        hourly[metric] = hours
+        if len(hours) < 24:
+            warnings.append(f"{metric}: readings in only {len(hours)} of the 24 hours of {d}.")
     return _envelope(data, warnings, own_calculations={"by_hour": hourly} if hourly else None)
 
 

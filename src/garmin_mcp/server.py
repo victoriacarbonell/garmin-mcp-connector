@@ -143,10 +143,12 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
         list_activities. It does not work for activities added by hand.
 
         garmin_data: laps in order (distance in meters, times in seconds, speed in m/s, start
-        in UTC; running cadence counts ONE foot, so double it for steps per minute), sets, and
+        in UTC; running cadence counts ONE foot, so double it for steps per minute; step length
+        and vertical oscillation in millimeters), sets, and
         time_in_zones: seconds in each heart rate zone, with the upper limit of each zone. If
         the list of times has one more value than the list of limits, the first or last one is
-        time outside the zones.
+        time outside the zones. These are the limits the watch used that day: they can differ
+        from the current ones in get_fitness_metrics.
 
         own_calculations: lap_pace_per_km ("m:ss", same order as laps) and heart_rate_drift,
         the percentage of speed per heartbeat lost in the second half (positive = heart rate
@@ -164,7 +166,8 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
         heart rate, stress, Body Battery), that night's sleep and HRV.
 
         If one section fails, the others are still returned and the failure is listed in
-        'warnings'. include_hrv_readings adds the 5-minute HRV readings (a lot of volume).
+        'warnings'. Timestamps whose name ends in "Local" are already local time: do not convert
+        them again. include_hrv_readings adds the 5-minute HRV readings (a lot of volume).
         """
         return await _run(
             "get_daily_health", lambda: tools.get_daily_health(get_service(), date, include_hrv_readings)
@@ -267,9 +270,8 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
         goals between two dates (both included, YYYY-MM-DD, max 364 days).
 
         Each day with measurements gives the latest one, plus Garmin's average for the range
-        and the closest measurements before and after it. Goals are in grams. Garmin documents
-        weight in kilograms, but check the magnitude: values in the tens of thousands are
-        grams. Composition values only exist with a compatible scale or if typed by hand.
+        and the closest measurements before and after it. Weights and goals are in grams (the
+        real API sends grams, although Garmin documents kilograms). Composition values only exist with a compatible scale or if typed by hand.
         """
         return await _run(
             "get_body_composition", lambda: tools.get_body_composition(get_service(), start_date, end_date)
@@ -299,8 +301,8 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
 
         garmin_data: the day's summary and, for Body Battery, the events that changed it
         (sleep, activities, stress; start times in UTC). own_calculations.by_hour: minimum,
-        average and maximum per hour, computed from Garmin's readings, in Spanish time. Hours
-        without readings are missing. SpO2 readings are already hourly averages.
+        average and maximum per hour (no average for Body Battery), computed from Garmin's
+        readings, in Spanish time. Hours without readings are missing, and 'warnings' says so. SpO2 readings are already hourly averages.
         """
         return await _run("get_intraday", lambda: tools.get_intraday(get_service(), date, metrics))
 
