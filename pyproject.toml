@@ -15,6 +15,8 @@ dependencies = [
     "mcp>=2.3,<3",
     # Official Garmin client for the Personal API.
     "garmin-connect-personal-api-python>=1.0,<2",
+    # Garmin's official decoder for the original activity files (laps and sets).
+    "garmin-fit-sdk>=21.223,<22",
     "uvicorn>=0.30",
     # Already installed by the MCP SDK; listed because our code imports them directly.
     "httpx2>=2.10",

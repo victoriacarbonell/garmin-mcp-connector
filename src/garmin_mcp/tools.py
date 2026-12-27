@@ -10,7 +10,7 @@ Garmin data from our own calculations:
     {
       "source": "Garmin Connect Personal API",
       "garmin_data": {...},         # as returned by Garmin (trimmed, values untouched)
-      "own_calculations": None,     # only get_training_summary computes something
+      "own_calculations": None,     # only some tools compute something
       "warnings": [...]             # e.g. a section that failed
     }
 
@@ -24,6 +24,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .fit import FitError, parse_activity
 from .garmin import GarminError, GarminService
 
 SOURCE = "Garmin Connect Personal API"
@@ -544,3 +545,83 @@ async def get_training_summary(
         result["compared_period"] = before
         result["change"] = _change(current, before)
     return _envelope(None, warnings, own_calculations=result)
+
+
+# --- get_activity_laps ----------------------------------------------------------
+
+_PACE_SPORTS = frozenset({"running", "walking", "hiking"})
+# Longer gaps between two samples are pauses, not slow recording.
+_MAX_SAMPLE_GAP_SECONDS = 10
+_MIN_DRIFT_SECONDS = 20 * 60
+
+
+def _pace(distance: float | None, seconds: float | None) -> str | None:
+    """Minutes per kilometer as "m:ss"."""
+    if not distance or not seconds:
+        return None
+    total = round(seconds / distance * 1000)
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def _heart_rate_drift(samples: list[tuple[datetime, Any, Any]]) -> dict[str, Any] | None:
+    """Loss of speed per heartbeat between the two halves of the moving time.
+
+    None when there are fewer than 20 minutes with both heart rate and speed.
+    """
+    rows = []  # (seconds, heart rate, speed)
+    for (before, _, _), (now, rate, speed) in zip(samples, samples[1:]):
+        gap = (now - before).total_seconds()
+        if 0 < gap <= _MAX_SAMPLE_GAP_SECONDS and rate and speed:
+            rows.append((gap, rate, speed))
+    total = sum(r[0] for r in rows)
+    if total < _MIN_DRIFT_SECONDS:
+        return None
+
+    halves: tuple[list, list] = ([], [])
+    elapsed = 0.0
+    for row in rows:
+        halves[elapsed >= total / 2].append(row)
+        elapsed += row[0]
+    summary = []
+    for half in halves:
+        seconds = sum(r[0] for r in half)
+        rate = sum(r[0] * r[1] for r in half) / seconds
+        speed = sum(r[0] * r[2] for r in half) / seconds
+        summary.append((rate, speed))
+    (rate_1, speed_1), (rate_2, speed_2) = summary
+    first, second = speed_1 / rate_1, speed_2 / rate_2
+    return {
+        "percent": round((first - second) / first * 100, 1),
+        "first_half": {"avg_heart_rate": round(rate_1, 1), "avg_speed": round(speed_1, 3)},
+        "second_half": {"avg_heart_rate": round(rate_2, 1), "avg_speed": round(speed_2, 3)},
+    }
+
+
+async def get_activity_laps(service: GarminService, activity_id: int) -> dict[str, Any]:
+    if activity_id <= 0:
+        raise ValueError("activity_id must be a positive integer.")
+    archive = await service.call("download_activity", activity_id)
+    try:
+        # Decoding is pure computation: in a thread, so other requests are not blocked.
+        parsed = await asyncio.to_thread(parse_activity, archive)
+    except FitError as exc:
+        raise GarminError(str(exc)) from None
+
+    data: dict[str, Any] = {"sport": parsed["sport"], "laps": parsed["laps"]}
+    warnings = []
+    if parsed["sets"]:
+        data["sets"] = parsed["sets"]
+    if parsed["time_in_zones"]:
+        data["time_in_zones"] = parsed["time_in_zones"]
+    else:
+        warnings.append("time_in_zones: the watch did not save it in this activity.")
+
+    own: dict[str, Any] = {}
+    if parsed["sport"] in _PACE_SPORTS:
+        own["lap_pace_per_km"] = [
+            _pace(lap.get("total_distance"), lap.get("total_timer_time")) for lap in parsed["laps"]
+        ]
+    drift = _heart_rate_drift(parsed["samples"])
+    if drift:
+        own["heart_rate_drift"] = drift
+    return _envelope(data, warnings, own_calculations=own or None)

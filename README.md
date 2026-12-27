@@ -37,10 +37,12 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 > - **Verified on Vercel (December 2026):** the deployment, the GitHub login and consent
 >   screen on the public URL, and Claude as a custom connector, on the web and in the
 >   iPhone app.
+>   Also, against the real API: sorting by distance in `list_activities`, and activities
+>   without coordinates.
 > - **Verified with Docker (December 2026):** the image builds and the container starts and
 >   answers `/healthz`, on Windows with Docker Desktop.
 > - **Not yet verified against the real API:** `get_training_summary`,
->   `get_fitness_metrics` and the new `list_activities` filters.
+>   `get_fitness_metrics`, `get_activity_laps` and the other `list_activities` filters.
 > - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
 >   container.
 > - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a
@@ -64,6 +66,7 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 |---|---|
 | `list_activities` | Activities between two dates, paginated, with optional filters (type, subtype, event, text, distance, duration) and sorting |
 | `get_activity` | Details of one activity, optionally its workouts |
+| `get_activity_laps` | Each lap, strength sets and time in zones, read from the original file; own calculations: pace per lap and heart rate drift |
 | `get_training_summary` | Own calculations: totals per period and per week, and comparison with an earlier period |
 | `get_fitness_metrics` | VO2 max over a date range, fitness age and heart rate zones |
 | `get_daily_health` | One day: daily summary, sleep and HRV |
@@ -77,8 +80,8 @@ Every response has the same shape:
 ```
 
 `garmin_data` holds values exactly as Garmin reports them. `own_calculations` holds
-anything this connector computes; only `get_training_summary` uses it, and there
-`garmin_data` is `null`. The two are never mixed.
+anything this connector computes: `get_training_summary` (where `garmin_data` is `null`) and
+`get_activity_laps` use it. The two are never mixed.
 
 Only endpoints documented in the
 [official Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/)
@@ -103,6 +106,7 @@ docs/assets/       README banner and the repository's social preview image
 src/garmin_mcp/
   config.py        settings from environment variables
   garmin.py        official Garmin client + token renewal, cache, safe errors
+  fit.py           decodes the original activity file (laps, sets, zones)
   tools.py         tool logic (plain functions, no MCP)
   server.py        exposes the tools over MCP
   app.py           assembles the web app (MCP endpoint + authorization)

@@ -125,10 +125,36 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
         """Return the details of one activity: summary, metadata, measurements and splits.
 
         The activity_id comes from list_activities. include_workouts adds the workouts
-        performed during the activity. Exact coordinates are removed on purpose.
+        performed during the activity. Exact coordinates are removed on purpose. The splits
+        are aggregated by type: for each lap or strength set, use get_activity_laps.
         """
         return await _run(
             "get_activity", lambda: tools.get_activity(get_service(), activity_id, include_workouts)
+        )
+
+
+    @mcp.tool(title="Laps and sets of an activity", annotations=READ_ONLY)
+    async def get_activity_laps(activity_id: int) -> dict[str, Any]:
+        """Each lap of one activity, its strength sets and the time in each zone, read from
+        the original file recorded by the watch.
+
+        Use it for the pace of each lap or interval, how heart rate evolved, or the
+        repetitions and weight of a strength session. The activity_id comes from
+        list_activities. It does not work for activities added by hand.
+
+        garmin_data: laps in order (distance in meters, times in seconds, speed in m/s, start
+        in UTC; running cadence counts ONE foot, so double it for steps per minute), sets, and
+        time_in_zones: seconds in each heart rate zone, with the upper limit of each zone. If
+        the list of times has one more value than the list of limits, the first or last one is
+        time outside the zones.
+
+        own_calculations: lap_pace_per_km ("m:ss", same order as laps) and heart_rate_drift,
+        the percentage of speed per heartbeat lost in the second half (positive = heart rate
+        rose for the same pace). Drift only means something in steady efforts: not with
+        intervals, hills, or a long warm-up or cool-down.
+        """
+        return await _run(
+            "get_activity_laps", lambda: tools.get_activity_laps(get_service(), activity_id)
         )
 
 
