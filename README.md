@@ -41,8 +41,9 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 >   without coordinates, `get_training_summary`, `get_fitness_metrics`,
 >   `get_activity_laps` with a run, `get_intraday`, and `hydration` in `get_health_range`.
 > - **Verified only without data in the range:** `get_body_composition`,
->   `get_health_snapshots` and `get_nutrition`. Garmin answers HTTP 500 for an account that
->   has never logged food; the tool reports that as "no food log".
+>   `get_health_snapshots` and `get_nutrition`. Logging food needs Garmin's paid
+>   Connect+ plan, so a day with food has not been tested. Garmin answered HTTP 500 for an
+>   account that had never logged any; the tool reports that as "no food log".
 > - **Not yet verified against the real API:** strength sets with repetitions and weight in
 >   `get_activity_laps`, and the other `list_activities` filters.
 > - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
@@ -75,7 +76,7 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 | `get_health_range` | Daily summaries, sleep, HRV and, on request, water intake over a date range |
 | `get_intraday` | One day of heart rate, Body Battery and SpO2; own calculations: values per hour |
 | `get_body_composition` | Weight, body composition and weight goals over a date range |
-| `get_nutrition` | One day: food logged per meal, totals, goals and water |
+| `get_nutrition` | One day: food logged per meal (needs Garmin Connect+), totals, goals and water |
 | `get_health_snapshots` | Health monitoring sessions started on the watch, over a date range |
 | `get_menstrual_cycle` | One day: cycle summary (phase, day in cycle, predictions) and day view |
 
