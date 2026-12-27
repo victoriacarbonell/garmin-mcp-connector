@@ -150,6 +150,11 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
         time outside the zones. These are the limits the watch used that day: they can differ
         from the current ones in get_fitness_metrics.
 
+        sets, in order: weight in kilograms, duration in seconds, and exercises with their
+        category and name. A weight of 0 or missing may mean body weight or a weight that was
+        not entered: do not assume which. If a session is a single long set with no
+        repetitions, the sets were not recorded one by one on the watch.
+
         own_calculations: lap_pace_per_km ("m:ss", same order as laps) and heart_rate_drift,
         the percentage of speed per heartbeat lost in the second half (positive = heart rate
         rose for the same pace). Drift only means something in steady efforts: not with

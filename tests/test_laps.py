@@ -111,6 +111,38 @@ def test_strength_sets_have_no_pace():
     assert any("time_in_zones" in w for w in result["warnings"])
 
 
+def sets_of(**fields):
+    return laps_of(archive([
+        lap(0, 0, 60.0),
+        message("SET", timestamp=START, start_time=START, duration=40.0, **fields),
+        session("training"),
+    ]))["garmin_data"]["sets"]
+
+
+def test_strength_set_names_the_exercise_once():
+    # The watch repeats the same exercise three times in every set.
+    [one] = sets_of(set_type="active", category=["bench_press"] * 3, category_subtype=[1, 1, 1])
+    assert one["exercises"] == [{"category": "bench_press", "name": "barbell_bench_press"}]
+    assert "category" not in one and "category_subtype" not in one
+
+
+def test_strength_set_keeps_different_exercises():
+    [one] = sets_of(set_type="active", category=["squat", "row"], category_subtype=[37, 2])
+    assert one["exercises"] == [
+        {"category": "squat", "name": "goblet_squat"}, {"category": "row", "name": "dumbbell_row"},
+    ]
+
+
+def test_strength_set_without_a_known_name_keeps_the_number():
+    [one] = sets_of(set_type="active", category=["bench_press"], category_subtype=[9999])
+    assert one["exercises"] == [{"category": "bench_press", "subtype": 9999}]
+
+
+def test_rest_has_no_exercises():
+    [one] = sets_of(set_type="rest")
+    assert "exercises" not in one
+
+
 def test_heart_rate_drift_compares_the_two_halves():
     content = archive([
         *records(15, 150, 3.0),

@@ -13,9 +13,10 @@ from __future__ import annotations
 import io
 import zipfile
 from datetime import datetime
+from itertools import zip_longest
 from typing import Any
 
-from garmin_fit_sdk import Decoder, Stream
+from garmin_fit_sdk import Decoder, Profile, Stream
 
 # A 24-hour activity recorded every second takes a few MB. This only protects the
 # server's memory from a broken file.
@@ -30,9 +31,7 @@ LAP_FIELDS = (
     "total_descent", "total_calories", "avg_stance_time", "avg_vertical_oscillation",
     "avg_step_length", "intensity", "lap_trigger", "swim_stroke", "num_active_lengths", "avg_swolf",
 )  # fmt: skip
-SET_FIELDS = (
-    "start_time", "set_type", "duration", "repetitions", "weight", "category", "category_subtype",
-)  # fmt: skip
+SET_FIELDS = ("start_time", "set_type", "duration", "repetitions", "weight")  # weight in kg
 ZONE_FIELDS = (
     "time_in_hr_zone", "hr_zone_high_boundary", "hr_calc_type",
     "time_in_power_zone", "power_zone_high_boundary",
@@ -60,7 +59,7 @@ def parse_activity(archive: bytes) -> dict[str, Any]:
     return {
         "sport": str(sessions[0].get("sport", "")) if sessions else "",
         "laps": [_pick(m, LAP_FIELDS) for m in messages.get("lap_mesgs", [])],
-        "sets": [_pick(m, SET_FIELDS) for m in messages.get("set_mesgs", [])],
+        "sets": [_set(m) for m in messages.get("set_mesgs", [])],
         "time_in_zones": next(
             (
                 _pick(m, ZONE_FIELDS)
@@ -90,6 +89,42 @@ def _fit_bytes(archive: bytes) -> bytes:
             return z.read(files[0])
     except zipfile.BadZipFile:
         raise FitError("Garmin did not return a valid ZIP file.") from None
+
+
+def _set(message: dict) -> dict[str, Any]:
+    exercises = _exercises(message)
+    return {**_pick(message, SET_FIELDS), **({"exercises": exercises} if exercises else {})}
+
+
+def _exercises(message: dict) -> list[dict[str, Any]]:
+    """The exercises of a set, with the names of the FIT SDK.
+
+    The file gives two parallel lists, `category` and `category_subtype`. The watch
+    fills them by repeating the same exercise, so repeated pairs are dropped. The
+    subtype is a number whose meaning depends on the category; if the SDK has no name
+    for it, the number is kept.
+    """
+    categories = _as_list(message.get("category"))
+    subtypes = _as_list(message.get("category_subtype"))
+    found: list[dict[str, Any]] = []
+    for category, subtype in zip_longest(categories, subtypes):
+        if category is None:
+            continue
+        exercise = {"category": category}
+        name = Profile["types"].get(f"{category}_exercise_name", {}).get(subtype)
+        if name is not None:
+            exercise["name"] = name
+        elif subtype is not None:
+            exercise["subtype"] = subtype
+        if exercise not in found:
+            found.append(exercise)
+    return found
+
+
+def _as_list(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    return list(value) if isinstance(value, (list, tuple)) else [value]
 
 
 def _pick(message: dict, fields: tuple[str, ...]) -> dict[str, Any]:

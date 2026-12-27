@@ -37,15 +37,15 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 > - **Verified on Vercel (December 2026):** the deployment, the GitHub login and consent
 >   screen on the public URL, and Claude as a custom connector, on the web and in the
 >   iPhone app.
->   Also, against the real API: sorting by distance in `list_activities`, activities
->   without coordinates, `get_training_summary`, `get_fitness_metrics`,
->   `get_activity_laps` with a run, `get_intraday`, and `hydration` in `get_health_range`.
+>   Also, against the real API: sorting by distance and filtering by subtype in
+>   `list_activities`, activities without coordinates, `get_training_summary`, `get_fitness_metrics`,
+>   `get_activity_laps` with a run and with strength sessions (sets, repetitions and
+>   weight), `get_intraday`, and `hydration` in `get_health_range`.
 > - **Verified only without data in the range:** `get_body_composition`,
 >   `get_health_snapshots` and `get_nutrition`. Logging food needs Garmin's paid
 >   Connect+ plan, so a day with food has not been tested. Garmin answered HTTP 500 for an
 >   account that had never logged any; the tool reports that as "no food log".
-> - **Not yet verified against the real API:** strength sets with repetitions and weight in
->   `get_activity_laps`, and the other `list_activities` filters.
+> - **Not yet verified against the real API:** the other `list_activities` filters.
 > - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
 >   container.
 > - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a
@@ -101,6 +101,9 @@ Worth knowing from the real API:
   6,000. `get_daily_health` still returns every field of one day.
 - `get_menstrual_cycle` gives the phase as a numeric id (`currentPhase`) whose meaning
   Garmin does not document.
+- In a strength session the file repeats the same exercise three times per set and gives it
+  as a number. `get_activity_laps` returns it once, with its name from Garmin's FIT SDK.
+  Sets only exist if they were recorded one by one on the watch.
 
 ## How it is built
 
