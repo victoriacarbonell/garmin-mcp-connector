@@ -246,6 +246,13 @@ def test_health_range_skips_fields_garmin_did_not_send():
     assert data["sleep"] == [{"calendarDate": "2026-01-15", "awakeCount": 2}]
 
 
+@pytest.mark.parametrize("empty", [None, [], {"data": []}])
+def test_health_range_warns_about_metrics_without_data(empty):
+    service = FakeService({"get_daily_hydration": empty, "get_daily_hrv_summaries": RANGE_HRV})
+    result = run(tools.get_health_range(service, "2026-01-01", "2026-01-31", ["hydration", "hrv"]))
+    assert result["warnings"] == ["hydration: Garmin has no data between 2026-01-01 and 2026-01-31."]
+
+
 def test_health_range_rejects_unknown_metrics():
     with pytest.raises(ValueError, match="Invalid metrics"):
         run(tools.get_health_range(FakeService(), "2026-11-01", "2026-11-07", ["steps"]))

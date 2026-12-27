@@ -39,16 +39,12 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 >   iPhone app.
 >   Also, against the real API: sorting by distance in `list_activities`, activities
 >   without coordinates, `get_training_summary`, `get_fitness_metrics`,
->   `get_activity_laps` with a run, and the heart rate and SpO2 of `get_intraday`.
-> - **Verified with Docker (December 2026):** the image builds and the container starts and
->   answers `/healthz`, on Windows with Docker Desktop.
+>   `get_activity_laps` with a run, `get_intraday`, and `hydration` in `get_health_range`.
 > - **Verified only without data in the range:** `get_body_composition`,
->   `get_health_snapshots` and the water in `get_nutrition`.
-> - **Not yet verified against the real API:** the hourly Body Battery in `get_intraday`,
->   strength sets with repetitions and weight in `get_activity_laps`, `hydration` in
->   `get_health_range` and the other `list_activities` filters.
->   Also a food log with entries in `get_nutrition`: Garmin answered HTTP 500 for an account
->   that had never logged food, so the tool reports that as "no food log".
+>   `get_health_snapshots` and `get_nutrition`. Garmin answers HTTP 500 for an account that
+>   has never logged food; the tool reports that as "no food log".
+> - **Not yet verified against the real API:** strength sets with repetitions and weight in
+>   `get_activity_laps`, and the other `list_activities` filters.
 > - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
 >   container.
 > - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a

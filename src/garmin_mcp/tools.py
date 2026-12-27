@@ -284,6 +284,15 @@ async def get_daily_health(
     return _envelope(data, warnings)
 
 
+def _has_values(value: Any) -> bool:
+    """False for None, {}, [] and containers that only hold those, e.g. {"data": []}."""
+    if isinstance(value, dict):
+        return any(_has_values(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_values(v) for v in value)
+    return value is not None
+
+
 async def get_health_range(
     service: GarminService, start_date: str, end_date: str, metrics: list[str] | None = None
 ) -> dict[str, Any]:
@@ -302,6 +311,11 @@ async def get_health_range(
     data, warnings = await _sections({
         m: service.call(RANGE_METRICS[m][0], start.isoformat(), end.isoformat()) for m in selected
     })
+    warnings += [
+        f"{m}: Garmin has no data between {start} and {end}."
+        for m, v in data.items()
+        if not _has_values(v)
+    ]
     return _envelope({m: _pick(v, RANGE_FIELDS[m]) for m, v in data.items()}, warnings)
 
 

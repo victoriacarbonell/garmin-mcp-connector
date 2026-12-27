@@ -6,9 +6,11 @@ what the client does not do on its own:
 1. Renew the 24-hour token automatically (there are no refresh tokens: the key
    is simply exchanged for a new token).
 2. Retry once if Garmin answers 401 for a token we believed was valid.
-3. A small in-memory cache with expiry, so identical calls are not repeated
+3. Retry once, after a short wait, if Garmin's gateway fails (502, 503 or 504),
+   both when asking for data and when renewing the token.
+4. A small in-memory cache with expiry, so identical calls are not repeated
    when the assistant asks the same thing twice in a conversation.
-4. "Clean" errors: the official client puts the response body in the error
+5. "Clean" errors: the official client puts the response body in the error
    message, and that body could contain personal data. We drop it here so it
    can never end up in a log.
 
@@ -42,6 +44,11 @@ logging.getLogger("garmin_personal_api").setLevel(logging.WARNING)
 
 _MAX_CACHE_ENTRIES = 64
 
+# Gateway errors: usually gone in a moment. A 500 is not here because Garmin also
+# uses it for permanent situations (e.g. an account that never logged food).
+_TEMPORARY_STATUSES = frozenset({502, 503, 504})
+_RETRY_WAIT_SECONDS = 1.5
+
 
 class GarminError(Exception):
     """Error talking to Garmin, with a safe message (no personal data).
@@ -64,10 +71,12 @@ class GarminService:
         authenticator: Any | None = None,
         client_factory: Callable[[str], Any] = GarminPersonalApiClient,
         clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._api_key = api_key
         self._cache_ttl = cache_ttl_seconds
         self._clock = clock
+        self._sleep = sleep
         self._client_factory = client_factory
         if authenticator is None:
             # The official client ALWAYS stores the token in a file (it cannot be
@@ -99,7 +108,7 @@ class GarminService:
             if cached is not None and cached[0] > self._clock():
                 return cached[1]
             try:
-                result = self._request(method, args, kwargs)
+                result = self._request_with_retry(method, args, kwargs)
             except HttpError as exc:
                 raise GarminError(_safe_http_message(exc), status_code=exc.status_code) from None
             except GarminPersonalApiError:
@@ -110,6 +119,16 @@ class GarminService:
                 raise GarminError(f"Could not reach Garmin ({type(exc).__name__}).") from None
             self._store(key, result)
             return result
+
+    def _request_with_retry(self, method: str, args: tuple, kwargs: dict) -> Any:
+        # Safe to repeat: every request only reads data or exchanges the key for a token.
+        try:
+            return self._request(method, args, kwargs)
+        except HttpError as exc:
+            if exc.status_code not in _TEMPORARY_STATUSES:
+                raise
+        self._sleep(_RETRY_WAIT_SECONDS)
+        return self._request(method, args, kwargs)
 
     def _request(self, method: str, args: tuple, kwargs: dict) -> Any:
         self._refresh_client(force=False)
@@ -150,6 +169,8 @@ def _safe_http_message(exc: HttpError) -> str:
         hint = " The Garmin key may have expired or been deleted: create a new one."
     elif exc.status_code == 429:
         hint = " Garmin is rate limiting requests: wait a few minutes."
+    elif exc.status_code in _TEMPORARY_STATUSES:
+        hint = " It is a temporary failure on Garmin's side: try again in a few minutes."
     else:
         hint = ""
     return f"Garmin returned HTTP {exc.status_code} for {exc.method} {path}.{hint}"
