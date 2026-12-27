@@ -1,4 +1,4 @@
-"""Logic of the MVP tools (phase 1).
+"""Logic of the tools.
 
 This module knows nothing about MCP: these are plain functions that take a
 `GarminService` and return dictionaries. That makes them testable with pytest
@@ -10,7 +10,7 @@ Garmin data from our own calculations:
     {
       "source": "Garmin Connect Personal API",
       "garmin_data": {...},         # as returned by Garmin (trimmed, values untouched)
-      "own_calculations": None,     # phase 1 computes nothing
+      "own_calculations": None,     # only get_training_summary computes something
       "warnings": [...]             # e.g. a section that failed
     }
 
@@ -20,7 +20,7 @@ Field names used here come from the official Swagger (v1.0.0).
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -40,13 +40,16 @@ ACTIVITY_LIST_FIELDS = (
     "differenceBodyBattery", "totalSets", "totalReps", "vO2MaxValue",
 )  # fmt: skip
 
-# Account identifiers and social data that no response needs.
+# Account identifiers, social data and coordinates that no response needs.
 _DROP_KEYS = frozenset({
     "userProfilePK", "userProfilePk", "userProfileId", "ownerId", "ownerDisplayName",
     "ownerFullName", "ownerProfileImageUrlSmall", "ownerProfileImageUrlMedium",
     "ownerProfileImageUrlLarge",
     # Activity details metadata: full name, display name and profile image URLs.
     "userInfoDto",
+    # Exact start and end coordinates (activity and splits): they can reveal where
+    # the owner lives. The city (locationName) is kept.
+    "startLatitude", "startLongitude", "endLatitude", "endLongitude",
 })  # fmt: skip
 
 # Range limits documented in the Swagger (days, both ends included).
@@ -112,7 +115,7 @@ def _parse_range(start_date: str, end_date: str) -> tuple[date, date, int]:
 
 
 def _clean(value: Any) -> Any:
-    """Remove null values and account identifiers. Never alters a value."""
+    """Remove null values and the keys in _DROP_KEYS. Never alters a value."""
     if isinstance(value, dict):
         return {
             k: _clean(v) for k, v in value.items() if v is not None and k not in _DROP_KEYS
@@ -142,11 +145,13 @@ def _pick(value: Any, spec: Any) -> Any:
     return {k: value[k] for k in spec if k in value}
 
 
-def _envelope(data: Any, warnings: list[str] | None = None) -> dict[str, Any]:
+def _envelope(
+    data: Any, warnings: list[str] | None = None, own_calculations: Any = None
+) -> dict[str, Any]:
     return {
         "source": SOURCE,
         "garmin_data": data,
-        "own_calculations": None,
+        "own_calculations": own_calculations,
         "warnings": warnings or [],
     }
 
@@ -168,6 +173,29 @@ async def _sections(calls: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     return data, warnings
 
 
+# The official client only exposes some of the filters documented in the Swagger,
+# so the search goes through its generic get() method.
+_SEARCH_PATH = "/activitylist-service/activities/search/activities"
+
+# Values the Swagger names for `sortBy`. Without one, Garmin sorts by start date.
+SORT_FIELDS = ("name", "distance", "duration")
+
+
+async def _search(service: GarminService, **params: Any) -> list[dict[str, Any]]:
+    """Search activities. Parameters use Garmin's names; the ones left as None are not sent."""
+    raw = await service.call(
+        "get", _SEARCH_PATH, params={k: v for k, v in params.items() if v is not None}
+    )
+    return [a for a in (raw or []) if isinstance(a, dict)]
+
+
+def _check_bounds(name: str, low: int | None, high: int | None) -> None:
+    if (low is not None and low < 0) or (high is not None and high < 0):
+        raise ValueError(f"{name} limits cannot be negative.")
+    if low is not None and high is not None and low > high:
+        raise ValueError(f"min_{name} cannot be greater than max_{name}.")
+
+
 async def list_activities(
     service: GarminService,
     start_date: str,
@@ -175,25 +203,44 @@ async def list_activities(
     activity_type: str | None = None,
     limit: int = 20,
     offset: int = 0,
+    *,
+    activity_subtype: str | None = None,
+    event_type: str | None = None,
+    text: str | None = None,
+    min_distance: int | None = None,
+    max_distance: int | None = None,
+    min_duration: int | None = None,
+    max_duration: int | None = None,
+    sort_by: str | None = None,
+    ascending: bool = False,
 ) -> dict[str, Any]:
     start, end, _ = _parse_range(start_date, end_date)
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100.")
     if offset < 0:
         raise ValueError("offset cannot be negative.")
-    raw = await service.call(
-        "search_activities",
+    _check_bounds("distance", min_distance, max_distance)
+    _check_bounds("duration", min_duration, max_duration)
+    if sort_by and sort_by not in SORT_FIELDS:
+        raise ValueError(f"Invalid sort_by: {sort_by!r}. Options: {list(SORT_FIELDS)}.")
+    found = await _search(
+        service,
         start=offset,
         limit=limit,
-        start_date=start.isoformat(),
-        end_date=end.isoformat(),
-        activity_type=activity_type or None,
+        startDate=start.isoformat(),
+        endDate=end.isoformat(),
+        activityType=activity_type or None,
+        activitySubType=activity_subtype or None,
+        eventType=event_type or None,
+        search=text or None,
+        minDistance=min_distance,
+        maxDistance=max_distance,
+        minDuration=min_duration,
+        maxDuration=max_duration,
+        sortBy=sort_by or None,
+        sortOrder="asc" if ascending else None,  # Garmin's default is "desc"
     )
-    activities = [
-        _clean({k: a[k] for k in ACTIVITY_LIST_FIELDS if k in a})
-        for a in (raw or [])
-        if isinstance(a, dict)
-    ]
+    activities = [_clean({k: a[k] for k in ACTIVITY_LIST_FIELDS if k in a}) for a in found]
     warnings = []
     if len(activities) == limit:
         warnings.append(
@@ -323,3 +370,177 @@ async def get_menstrual_cycle(service: GarminService, day: str) -> dict[str, Any
             del data[name]
             warnings.append(f"{name}: Garmin returned no data for {d}. {_CYCLE_NOT_SET_UP_HINT}")
     return _envelope(data, warnings)
+
+
+# --- get_fitness_metrics --------------------------------------------------------
+
+
+async def get_fitness_metrics(
+    service: GarminService, start_date: str, end_date: str
+) -> dict[str, Any]:
+    start, end, _ = _parse_range(start_date, end_date)
+    data, warnings = await _sections({
+        "vo2_max": service.call("get_daily_vo2_max", start.isoformat(), end.isoformat()),
+        # The latest value known on that date, not one per day.
+        "fitness_age": service.call("get_fitness_age", end.isoformat()),
+        # Current configuration: Garmin does not give past ones.
+        "heart_rate_zones": service.call("get_heart_rate_zones"),
+    })
+    for name in list(data):
+        if not data[name]:
+            del data[name]
+            warnings.append(f"{name}: Garmin returned no data.")
+    return _envelope(data, warnings)
+
+
+# --- get_training_summary (own calculations) ------------------------------------
+
+MAX_SUMMARY_DAYS = 366
+_SUMMARY_PAGE_SIZE = 100
+_SUMMARY_MAX_PAGES = 30
+
+# Name of each total -> activity field it adds up.
+SUMMARY_FIELDS = {
+    "distance_meters": "distance",
+    "duration_seconds": "duration",
+    "elevation_gain_meters": "elevationGain",
+    "calories": "calories",
+    "moderate_intensity_minutes": "moderateIntensityMinutes",
+    "vigorous_intensity_minutes": "vigorousIntensityMinutes",
+    "training_load": "activityTrainingLoad",
+}
+_BY_TYPE_FIELDS = ("distance_meters", "duration_seconds")
+
+
+async def _all_activities(
+    service: GarminService, start: date, end: date, activity_type: str | None
+) -> tuple[list[dict[str, Any]], bool]:
+    """Every activity in the range, and whether the list is complete.
+
+    It reads pages until an empty one: Garmin does not document a maximum page
+    size, so a short page does not prove that there are no more.
+    """
+    found: dict[Any, dict[str, Any]] = {}  # by id: pages can overlap if one is uploaded meanwhile
+    offset = 0
+    for _ in range(_SUMMARY_MAX_PAGES):
+        page = await _search(
+            service,
+            start=offset,
+            limit=_SUMMARY_PAGE_SIZE,
+            startDate=start.isoformat(),
+            endDate=end.isoformat(),
+            activityType=activity_type or None,
+        )
+        if not page:
+            return list(found.values()), True
+        found.update((a.get("activityId"), a) for a in page)
+        offset += len(page)
+    return list(found.values()), False
+
+
+def _total(activities: list[dict[str, Any]], field: str) -> float | None:
+    """Sum of a field. None (unknown, not zero) if there are activities but none has it."""
+    values = [a[field] for a in activities if a.get(field) is not None]
+    if activities and not values:
+        return None
+    return round(sum(values), 1)
+
+
+def _totals(activities: list[dict[str, Any]]) -> dict[str, Any]:
+    by_type: dict[str, list[dict[str, Any]]] = {}
+    for a in activities:
+        by_type.setdefault((a.get("activityType") or {}).get("typeKey", "unknown"), []).append(a)
+    return {
+        "activities": len(activities),
+        **{name: _total(activities, field) for name, field in SUMMARY_FIELDS.items()},
+        "by_type": {
+            key: {
+                "activities": len(group),
+                **{name: _total(group, SUMMARY_FIELDS[name]) for name in _BY_TYPE_FIELDS},
+            }
+            for key, group in sorted(by_type.items())
+        },
+    }
+
+
+def _weeks(activities: list[dict[str, Any]], start: date, end: date) -> list[dict[str, Any]]:
+    """Totals per week, Monday to Sunday. Weeks without activities are included, as zeros."""
+    today = _today()
+    weeks = []
+    monday = start - timedelta(days=start.weekday())
+    while monday <= end:
+        sunday = monday + timedelta(days=6)
+        first, last = max(monday, start), min(sunday, end)
+        inside = [
+            a for a in activities
+            if first.isoformat() <= str(a.get("startTimeLocal", ""))[:10] <= last.isoformat()
+        ]
+        weeks.append({
+            "from": first.isoformat(),
+            "to": last.isoformat(),
+            # False when the range cuts the week or the week is not over yet.
+            "full_week": first == monday and last == sunday and sunday < today,
+            **_totals(inside),
+        })
+        monday += timedelta(days=7)
+    return weeks
+
+
+def _change(current: dict[str, Any], previous: dict[str, Any]) -> dict[str, Any]:
+    result = {}
+    for name in ("activities", *SUMMARY_FIELDS):
+        now, before = current[name], previous[name]
+        if now is None or before is None:
+            result[name] = None
+            continue
+        result[name] = {
+            "difference": round(now - before, 1),
+            # No percentage from zero.
+            "percent": round((now - before) / before * 100, 1) if before else None,
+        }
+    return result
+
+
+async def get_training_summary(
+    service: GarminService,
+    start_date: str,
+    end_date: str,
+    activity_type: str | None = None,
+    compare_from: str | None = None,
+) -> dict[str, Any]:
+    start, end, days = _parse_range(start_date, end_date)
+    if days > MAX_SUMMARY_DAYS:
+        raise ValueError(f"The range allows at most {MAX_SUMMARY_DAYS} days; {days} were requested.")
+    previous: tuple[date, date] | None = None
+    if compare_from:
+        other = _parse_date(compare_from, "compare_from")
+        previous = (other, other + timedelta(days=days - 1))
+        if previous[1] >= start:
+            raise ValueError(
+                f"The period to compare ({previous[0]} to {previous[1]}) has the same length "
+                "as the main one and must end before start_date."
+            )
+
+    warnings: list[str] = []
+    if end >= _today():
+        warnings.append("The period includes today or future days: its totals are not final.")
+
+    async def totals_of(first: date, last: date) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        activities, complete = await _all_activities(service, first, last, activity_type)
+        if not complete:
+            warnings.append(f"Too many activities from {first} to {last}: the totals are partial.")
+        with_load = sum(a.get("activityTrainingLoad") is not None for a in activities)
+        if with_load < len(activities):
+            warnings.append(
+                f"training_load: Garmin reports it for {with_load} of {len(activities)} "
+                f"activities from {first} to {last}."
+            )
+        return activities, {"from": first.isoformat(), "to": last.isoformat(), **_totals(activities)}
+
+    activities, current = await totals_of(start, end)
+    result: dict[str, Any] = {"period": current, "weeks": _weeks(activities, start, end)}
+    if previous:
+        _, before = await totals_of(*previous)
+        result["compared_period"] = before
+        result["change"] = _change(current, before)
+    return _envelope(None, warnings, own_calculations=result)

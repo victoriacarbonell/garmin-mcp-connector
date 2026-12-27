@@ -14,7 +14,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -34,7 +34,7 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldH
 INSTRUCTIONS = (
     "Personal Garmin Connect data, read-only. Every response separates "
     "'garmin_data' (values exactly as Garmin reports them) from 'own_calculations' "
-    "(computed by this connector; null when there are none). Never present an own "
+    "(computed by this connector); either is null when there is none. Never present an own "
     "calculation as if it were Garmin data. Dates use the YYYY-MM-DD format."
 )
 
@@ -83,17 +83,40 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
         activity_type: str | None = None,
         limit: int = 20,
         offset: int = 0,
+        activity_subtype: str | None = None,
+        event_type: str | None = None,
+        text: str | None = None,
+        min_distance: int | None = None,
+        max_distance: int | None = None,
+        min_duration: int | None = None,
+        max_duration: int | None = None,
+        sort_by: Literal["name", "distance", "duration"] | None = None,
+        ascending: bool = False,
     ) -> dict[str, Any]:
         """List the activities recorded between two dates (both included, YYYY-MM-DD).
 
-        activity_type filters by Garmin "parent" type (for example "running"); subtypes are
-        not accepted. If you do not know the exact key for a sport, list without a filter and
-        look at the activityType field of the results. Garmin units: distance in meters,
-        durations in seconds, speed in meters per second. Use offset to paginate.
+        activity_type filters by Garmin "parent" type (for example "running") and
+        activity_subtype by subtype (for example "trail_running" or "treadmill_running"). If
+        you do not know the exact key for a sport, list without a filter and look at the
+        activityType field of the results. event_type filters by purpose: "race", "training",
+        "recreation"... text searches activity names and descriptions.
+
+        Results come newest first. For "my longest run", use sort_by="distance" with limit=1
+        instead of listing everything; ascending=true reverses the order.
+
+        Garmin units, also for the filters: distance in meters, durations in seconds, speed in
+        meters per second. Use offset to paginate. To add up activities, use
+        get_training_summary.
         """
         return await _run(
             "list_activities",
-            lambda: tools.list_activities(get_service(), start_date, end_date, activity_type, limit, offset),
+            lambda: tools.list_activities(
+                get_service(), start_date, end_date, activity_type, limit, offset,
+                activity_subtype=activity_subtype, event_type=event_type, text=text,
+                min_distance=min_distance, max_distance=max_distance,
+                min_duration=min_duration, max_duration=max_duration,
+                sort_by=sort_by, ascending=ascending,
+            ),
         )
 
 
@@ -102,7 +125,7 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
         """Return the details of one activity: summary, metadata, measurements and splits.
 
         The activity_id comes from list_activities. include_workouts adds the workouts
-        performed during the activity.
+        performed during the activity. Exact coordinates are removed on purpose.
         """
         return await _run(
             "get_activity", lambda: tools.get_activity(get_service(), activity_id, include_workouts)
@@ -161,5 +184,54 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
         returned: their absence does not mean nothing was logged.
         """
         return await _run("get_menstrual_cycle", lambda: tools.get_menstrual_cycle(get_service(), date))
+
+    @mcp.tool(title="Fitness metrics", annotations=READ_ONLY)
+    async def get_fitness_metrics(start_date: str, end_date: str) -> dict[str, Any]:
+        """Fitness level: VO2 max, fitness age and heart rate zones.
+
+        Use it for questions about fitness progress, and to judge how hard an activity was
+        by comparing its heart rate with the zones.
+
+        vo2_max: values between the two dates (both included, YYYY-MM-DD), by sport.
+        fitness_age: the latest one known on end_date, with the components behind it.
+        heart_rate_zones: lower limit of each zone in beats per minute, by sport ("DEFAULT"
+        applies to sports without their own). They are the current ones, whatever the dates,
+        and may be Garmin's defaults if they were never customized.
+        """
+        return await _run(
+            "get_fitness_metrics", lambda: tools.get_fitness_metrics(get_service(), start_date, end_date)
+        )
+
+    @mcp.tool(title="Training summary", annotations=READ_ONLY)
+    async def get_training_summary(
+        start_date: str,
+        end_date: str,
+        activity_type: str | None = None,
+        compare_from: str | None = None,
+    ) -> dict[str, Any]:
+        """Training totals between two dates (both included, YYYY-MM-DD, max 366 days), for the
+        whole period and per week (Monday to Sunday), optionally compared with another period.
+
+        Use it instead of adding up list_activities yourself. Totals: number of activities,
+        distance, duration, elevation gain, calories, intensity minutes and training load,
+        also split by activity type. The general distance mixes sports (walks and runs, for
+        example): for one sport use by_type, or activity_type with a "parent" type such as
+        "running", which includes its subtypes.
+
+        compare_from: first day of an earlier period of the SAME length to compare with. For
+        "this week against last week", start on Monday and pass the previous Monday, so the
+        same weekdays are compared.
+
+        These are own calculations of this connector from Garmin's activities, not figures
+        given by Garmin. They count recorded activities only, not the rest of the day. A null
+        total means Garmin did not report that value, not zero. full_week is false when the
+        week is cut by the range or not over yet: do not compare it with full weeks.
+        """
+        return await _run(
+            "get_training_summary",
+            lambda: tools.get_training_summary(
+                get_service(), start_date, end_date, activity_type, compare_from
+            ),
+        )
 
     return mcp

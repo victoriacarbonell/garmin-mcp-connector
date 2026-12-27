@@ -92,7 +92,8 @@ class GarminService:
     # --- internals ---------------------------------------------------------
 
     def _call_sync(self, method: str, args: tuple, kwargs: dict) -> Any:
-        key = (method, args, tuple(sorted(kwargs.items())))
+        # repr() because arguments may hold unhashable values (a dict of query params).
+        key = (method, repr(args), repr(sorted(kwargs.items())))
         with self._lock:
             cached = self._cache.get(key)
             if cached is not None and cached[0] > self._clock():

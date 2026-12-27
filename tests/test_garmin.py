@@ -65,6 +65,19 @@ def test_caches_identical_calls():
     assert clients[0].requests == 1
 
 
+def test_caches_calls_whose_parameters_are_a_dict():
+    service, _, clients = make_service()
+    requested = []
+    call(service, "get_daily_sleep", "2026-11-01")  # creates the client
+    clients[0].get = lambda path, *, params: requested.append(params) or params["limit"]
+
+    def get(limit):
+        return asyncio.run(service.call("get", "/path", params={"limit": limit}))
+
+    assert [get(1), get(1), get(2)] == [1, 1, 2]
+    assert requested == [{"limit": 1}, {"limit": 2}]
+
+
 def test_cache_expires():
     now = [0.0]
     service, _, clients = make_service(cache_ttl_seconds=10, clock=lambda: now[0])

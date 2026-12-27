@@ -21,11 +21,13 @@ is not tied to one assistant: any compliant client can connect.
 
 Want it for your own Garmin data? See [Run your own instance](#run-your-own-instance).
 
-> **Current status.** Phases 1 and 2 are implemented and covered by automated tests that
-> use fakes.
+> **Current status.** Everything described here is implemented and covered by automated
+> tests that use fakes.
 >
 > - **Verified locally (November 2026):**
->   - All five tools against the real Garmin Connect Personal API.
+>   - The first five tools (`list_activities` without its newer filters, `get_activity`,
+>     `get_daily_health`, `get_health_range` and `get_menstrual_cycle`) against the real
+>     Garmin Connect Personal API.
 >   - The full authorization flow with a real GitHub OAuth App: client registration,
 >     GitHub login, consent screen, token exchange and MCP calls with the token. Another
 >     GitHub account is refused before the consent screen, and an invalid token gets
@@ -37,6 +39,8 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 >   iPhone app.
 > - **Verified with Docker (December 2026):** the image builds and the container starts and
 >   answers `/healthz`, on Windows with Docker Desktop.
+> - **Not yet verified against the real API:** `get_training_summary`,
+>   `get_fitness_metrics` and the new `list_activities` filters.
 > - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
 >   container.
 > - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a
@@ -58,8 +62,10 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 
 | Tool | Returns |
 |---|---|
-| `list_activities` | Activities between two dates, optional type filter, paginated |
+| `list_activities` | Activities between two dates, paginated, with optional filters (type, subtype, event, text, distance, duration) and sorting |
 | `get_activity` | Details of one activity, optionally its workouts |
+| `get_training_summary` | Own calculations: totals per period and per week, and comparison with an earlier period |
+| `get_fitness_metrics` | VO2 max over a date range, fitness age and heart rate zones |
 | `get_daily_health` | One day: daily summary, sleep and HRV |
 | `get_health_range` | Daily summaries, sleep and HRV over a date range |
 | `get_menstrual_cycle` | One day: cycle summary (phase, day in cycle, predictions) and day view |
@@ -70,8 +76,9 @@ Every response has the same shape:
 { "source": "Garmin Connect Personal API", "garmin_data": {}, "own_calculations": null, "warnings": [] }
 ```
 
-`garmin_data` holds values exactly as Garmin reports them. `own_calculations` is for
-anything this connector computes; it is `null` today. The two are never mixed.
+`garmin_data` holds values exactly as Garmin reports them. `own_calculations` holds
+anything this connector computes; only `get_training_summary` uses it, and there
+`garmin_data` is `null`. The two are never mixed.
 
 Only endpoints documented in the
 [official Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/)
@@ -114,6 +121,8 @@ Design rules:
 - **No health data in logs.** Logs contain tool name, outcome and duration only.
 - **No account identifiers in responses.** Names, profile ids and profile image URLs
   are removed before data reaches the assistant.
+- **No exact location.** The start and end coordinates of activities and splits are
+  removed, because they can reveal a home address. The city name is kept.
 - **Small cache.** In memory, 5 minutes, at most 64 entries.
 - **The Garmin key is never in the code or the repository.**
 

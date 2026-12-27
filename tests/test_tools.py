@@ -34,7 +34,7 @@ def run(coro):
 
 def test_list_activities_trims_fields_and_passes_filters():
     service = FakeService({
-        "search_activities": [{
+        "get": [{
             "activityId": 1, "activityName": "Easy run", "distance": 5000.0,
             "ownerFullName": "Must not appear", "maxDepth": None, "comments": [],
             "activityType": {"typeKey": "running"},
@@ -48,14 +48,41 @@ def test_list_activities_trims_fields_and_passes_filters():
         "activityId": 1, "activityName": "Easy run", "distance": 5000.0,
         "activityType": {"typeKey": "running"},
     }]
-    assert service.calls[0][2] == {
-        "start": 0, "limit": 5, "start_date": "2026-11-01", "end_date": "2026-11-07",
-        "activity_type": "running",
+    method, args, kwargs = service.calls[0]
+    assert (method, args) == ("get", ("/activitylist-service/activities/search/activities",))
+    assert kwargs["params"] == {  # filters that were not given are not sent
+        "start": 0, "limit": 5, "startDate": "2026-11-01", "endDate": "2026-11-07",
+        "activityType": "running",
     }
 
 
+def test_list_activities_sends_every_filter_with_garmin_names():
+    service = FakeService()
+    run(tools.list_activities(
+        service, "2026-01-01", "2026-12-31", limit=1, activity_subtype="trail_running",
+        event_type="race", text="popular", min_distance=0, max_distance=21100,
+        min_duration=600, max_duration=7200, sort_by="distance", ascending=True,
+    ))
+    assert service.calls[0][2]["params"] == {
+        "start": 0, "limit": 1, "startDate": "2026-01-01", "endDate": "2026-12-31",
+        "activitySubType": "trail_running", "eventType": "race", "search": "popular",
+        "minDistance": 0, "maxDistance": 21100, "minDuration": 600, "maxDuration": 7200,
+        "sortBy": "distance", "sortOrder": "asc",
+    }
+
+
+@pytest.mark.parametrize("filters", [
+    {"min_distance": 10, "max_distance": 5}, {"min_duration": -1}, {"sort_by": "pace"},
+])
+def test_list_activities_rejects_invalid_filters(filters):
+    service = FakeService()
+    with pytest.raises(ValueError):
+        run(tools.list_activities(service, "2026-11-01", "2026-11-07", **filters))
+    assert service.calls == []
+
+
 def test_list_activities_warns_when_page_is_full():
-    service = FakeService({"search_activities": [{"activityId": i} for i in range(2)]})
+    service = FakeService({"get": [{"activityId": i} for i in range(2)]})
     result = run(tools.list_activities(service, "2026-11-01", "2026-11-07", limit=2))
     assert "offset=2" in result["warnings"][0]
 
@@ -87,6 +114,20 @@ def test_get_activity_drops_user_info_from_metadata():
     }})
     activity = run(tools.get_activity(service, 7))["garmin_data"]["activity"]
     assert activity["metadataDTO"] == {"lapCount": 7}
+
+
+def test_get_activity_never_returns_coordinates():
+    point = {"startLatitude": 1.5, "startLongitude": 2.5, "endLatitude": 1.6, "endLongitude": 2.6}
+    service = FakeService({"get_activity": {
+        "locationName": "Some City",
+        "summaryDTO": {"distance": 5000.0, **point},
+        "splitSummaries": [{"distance": 1000.0, **point}],
+    }})
+    assert run(tools.get_activity(service, 7))["garmin_data"]["activity"] == {
+        "locationName": "Some City",
+        "summaryDTO": {"distance": 5000.0},
+        "splitSummaries": [{"distance": 1000.0}],
+    }
 
 
 def test_daily_health_survives_a_failing_section_and_hides_hrv_readings():
