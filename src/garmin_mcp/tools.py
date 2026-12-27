@@ -58,7 +58,10 @@ RANGE_METRICS: dict[str, tuple[str, int | None]] = {
     "daily_summary": ("get_daily_summaries", 365),  # "up to a maximum of 1 year"
     "sleep": ("get_daily_sleep_summaries", 31),
     "hrv": ("get_daily_hrv_summaries", None),  # the Swagger documents no limit
+    "hydration": ("get_daily_hydration", 31),
 }
+# Hydration only has data if it is logged by hand, so it has to be asked for.
+DEFAULT_RANGE_METRICS = ("daily_summary", "sleep", "hrv")
 
 # Fields get_health_range keeps for each day, as a nested spec: a set lists the
 # keys kept from a dict, a dict maps a key to the spec of its value. A full day
@@ -97,6 +100,7 @@ RANGE_FIELDS: dict[str, Any] = {
     },
     # Already small (~300 characters a day): returned as Garmin sends it.
     "hrv": None,
+    "hydration": None,
 }
 
 
@@ -284,7 +288,7 @@ async def get_health_range(
     service: GarminService, start_date: str, end_date: str, metrics: list[str] | None = None
 ) -> dict[str, Any]:
     start, end, days = _parse_range(start_date, end_date)
-    selected = metrics or list(RANGE_METRICS)
+    selected = metrics or list(DEFAULT_RANGE_METRICS)
     unknown = [m for m in selected if m not in RANGE_METRICS]
     if unknown:
         raise ValueError(f"Invalid metrics: {unknown}. Options: {list(RANGE_METRICS)}.")
@@ -625,3 +629,218 @@ async def get_activity_laps(service: GarminService, activity_id: int) -> dict[st
     if drift:
         own["heart_rate_drift"] = drift
     return _envelope(data, warnings, own_calculations=own or None)
+
+
+# --- get_body_composition -------------------------------------------------------
+
+MAX_WEIGHT_DAYS = 364  # documented for the weight endpoints
+
+_WEIGHT_FIELDS = frozenset({
+    "calendarDate", "weight", "bmi", "bodyFat", "bodyWater", "boneMass", "muscleMass",
+    "physiqueRating", "visceralFat", "metabolicAge", "weightDelta",
+})  # fmt: skip
+_WEIGHT_SPEC = {
+    "dailyWeightSummaries": {
+        "summaryDate": None,
+        "numOfWeightEntries": None,
+        "minWeight": None,
+        "maxWeight": None,
+        "latestWeight": _WEIGHT_FIELDS,
+    },
+    "totalAverage": _WEIGHT_FIELDS,
+    # The closest measurements outside the range, for context.
+    "previousDateWeight": _WEIGHT_FIELDS,
+    "nextDateWeight": _WEIGHT_FIELDS,
+}
+
+
+async def get_body_composition(
+    service: GarminService, start_date: str, end_date: str
+) -> dict[str, Any]:
+    start, end, days = _parse_range(start_date, end_date)
+    if days > MAX_WEIGHT_DAYS:
+        raise ValueError(f"The range allows at most {MAX_WEIGHT_DAYS} days; {days} were requested.")
+    dates = (start.isoformat(), end.isoformat())
+    data, warnings = await _sections({
+        "weight": service.call("get_weight_measurements", *dates),
+        "goals": service.call("get_effective_weight_goals", *dates),
+    })
+    if "weight" in data:
+        data["weight"] = _pick(data["weight"], _WEIGHT_SPEC)
+        if not (data["weight"] or {}).get("dailyWeightSummaries"):
+            warnings.append("weight: no measurements between these dates.")
+    return _envelope(data, warnings)
+
+
+# --- get_nutrition --------------------------------------------------------------
+
+_FOOD_SPEC = {
+    "dailyNutritionContent": None,
+    "dailyNutritionGoals": None,
+    "mealDetails": {
+        "meal": {"mealName"},
+        "mealNutritionContent": None,
+        # Without images, internal ids and the other serving sizes of each food.
+        "loggedFoods": {
+            "mealTime": None,
+            "servingQty": None,
+            "foodMetaData": {"foodName", "brandName"},
+            "nutritionContent": {
+                "servingUnit", "numberOfUnits", "calories", "carbs", "protein", "fat",
+                "saturatedFat", "fiber", "sugar", "sodium",
+            },
+        },
+    },
+}  # fmt: skip
+
+
+async def get_nutrition(service: GarminService, day: str) -> dict[str, Any]:
+    d = _parse_date(day, "date").isoformat()
+    data, warnings = await _sections({
+        "food": service.call("get_daily_food_logs", d),
+        "hydration": service.call("get_daily_hydration", d, d),
+    })
+    if "food" in data:
+        data["food"] = _pick(data["food"], _FOOD_SPEC)
+        meals = (data["food"] or {}).get("mealDetails") or []
+        if not any(meal.get("loggedFoods") for meal in meals):
+            warnings.append(f"food: nothing was logged on {d}. It does not mean nothing was eaten.")
+    if "hydration" in data and not any(h.get("valueInML") for h in data["hydration"] or []):
+        warnings.append(f"hydration: nothing was logged on {d}. It does not mean nothing was drunk.")
+    return _envelope(data, warnings)
+
+
+# --- get_intraday ---------------------------------------------------------------
+
+# Metric -> (client method, arguments for a day, summary fields kept, list of
+# readings, list describing its columns, name of the value column).
+_INTRADAY: dict[str, tuple] = {
+    "heart_rate": (
+        "get_daily_heart_rate", lambda d: (d,),
+        {"minHeartRate", "maxHeartRate", "restingHeartRate", "lastSevenDaysAvgRestingHeartRate"},
+        "heartRateValues", "heartRateValueDescriptors", "heartrate",
+    ),
+    "body_battery": (
+        "get_daily_body_battery", lambda d: (d, d),
+        {
+            "charged": None,
+            "drained": None,
+            "bodyBatteryActivityEvent": {
+                "eventType", "eventStartTimeGmt", "durationInMilliseconds", "bodyBatteryImpact",
+                "shortFeedback",
+            },
+        },
+        "bodyBatteryValuesArray", "bodyBatteryValueDescriptorDTOList", "bodybatterylevel",
+    ),
+    "spo2": (
+        "get_daily_spo2", lambda d: (d,),
+        {"averageSpO2", "lowestSpO2", "lastSevenDaysAvgSpO2", "avgSleepSpO2"},
+        "spO2HourlyAverages", "spO2HourlyAveragesDescriptorList", "spo2level",
+    ),
+}  # fmt: skip
+INTRADAY_METRICS = tuple(_INTRADAY)
+
+
+def _columns(descriptors: Any) -> dict[str, int]:
+    """Column name (lowercase) -> position. Garmin names both keys differently in each metric."""
+    columns = {}
+    for item in descriptors or []:
+        name = next((v for k, v in item.items() if k.lower().endswith("key")), None)
+        index = next((v for k, v in item.items() if k.lower().endswith("index")), None)
+        if name is not None and index is not None:
+            columns[str(name).lower()] = index
+    return columns
+
+
+def _local_time(value: Any) -> datetime | None:
+    """A reading's timestamp (epoch milliseconds, or ISO text in UTC) in Spanish time."""
+    try:
+        if isinstance(value, (int, float)):
+            moment = datetime.fromtimestamp(value / 1000, timezone.utc)
+        else:
+            moment = datetime.fromisoformat(value)
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    return moment.astimezone(OWNER_TIMEZONE)
+
+
+def _by_hour(
+    rows: Any, columns: dict[str, int], value_name: str, day: date
+) -> list[dict[str, Any]] | None:
+    """Minimum, average and maximum per hour of the day. None if the format is unknown."""
+    time_at, value_at = columns.get("timestamp"), columns.get(value_name)
+    if time_at is None or value_at is None:
+        return None
+    hours: dict[int, list[float]] = {}
+    for row in rows or []:
+        if len(row) <= max(time_at, value_at):
+            continue
+        moment, value = _local_time(row[time_at]), row[value_at]
+        # Zero and negative values are Garmin's way of saying "no reading".
+        if moment and moment.date() == day and isinstance(value, (int, float)) and value > 0:
+            hours.setdefault(moment.hour, []).append(value)
+    return [
+        {
+            "hour": f"{hour:02d}:00",
+            "min": min(values),
+            "avg": round(sum(values) / len(values), 1),
+            "max": max(values),
+        }
+        for hour, values in sorted(hours.items())
+    ]
+
+
+async def get_intraday(
+    service: GarminService, day: str, metrics: list[str] | None = None
+) -> dict[str, Any]:
+    parsed = _parse_date(day, "date")
+    d = parsed.isoformat()
+    selected = metrics or list(INTRADAY_METRICS)
+    unknown = [m for m in selected if m not in _INTRADAY]
+    if unknown:
+        raise ValueError(f"Invalid metrics: {unknown}. Options: {list(INTRADAY_METRICS)}.")
+    raw, warnings = await _sections({
+        m: service.call(_INTRADAY[m][0], *_INTRADAY[m][1](d)) for m in selected
+    })
+    data: dict[str, Any] = {}
+    hourly: dict[str, Any] = {}
+    for metric, value in raw.items():
+        _, _, fields, rows, descriptors, value_name = _INTRADAY[metric]
+        if isinstance(value, list):  # Body Battery comes as a list of days
+            value = value[0] if value else None
+        if not value:
+            warnings.append(f"{metric}: Garmin returned no data for {d}.")
+            continue
+        data[metric] = {k: v for k, v in _pick(value, fields).items() if k in fields}
+        if not value.get(rows):
+            warnings.append(f"{metric}: no readings on {d}.")
+            continue
+        hours = _by_hour(value[rows], _columns(value.get(descriptors)), value_name, parsed)
+        if hours is None:
+            warnings.append(f"{metric}: Garmin sent the readings in an unknown format.")
+        else:
+            hourly[metric] = hours
+    return _envelope(data, warnings, own_calculations={"by_hour": hourly} if hourly else None)
+
+
+# --- get_health_snapshots -------------------------------------------------------
+
+# "notes" is free text: left out on purpose, like in the menstrual cycle.
+SNAPSHOT_FIELDS = (
+    "calendarDate", "activityName", "wellnessActivityType", "startTimestampLocal",
+    "endTimestampLocal", "summaryTypeDataList", "timeInZoneList",
+)  # fmt: skip
+
+
+async def get_health_snapshots(
+    service: GarminService, start_date: str, end_date: str
+) -> dict[str, Any]:
+    start, end, _ = _parse_range(start_date, end_date)
+    raw = await service.call("get_wellness_activity_summaries", start.isoformat(), end.isoformat())
+    snapshots = [
+        {k: s[k] for k in SNAPSHOT_FIELDS if k in s} for s in _clean(raw or []) if isinstance(s, dict)
+    ]
+    warnings = [] if snapshots else ["No health snapshots between these dates."]
+    return _envelope({"snapshots": snapshots}, warnings)

@@ -177,8 +177,9 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
     ) -> dict[str, Any]:
         """Daily health summaries between two dates (both included), to look at trends.
 
-        metrics: a list with "daily_summary" (max 365 days), "sleep" (max 31 days) and/or
-        "hrv". If omitted, all three are requested, and then the range cannot exceed 31 days.
+        metrics: a list with "daily_summary" (max 365 days), "sleep" (max 31 days),
+        "hrv" and/or "hydration" (max 31 days, only if water intake is logged). If omitted, the
+        first three are requested, and then the range cannot exceed 31 days.
 
         Each day is trimmed to the values useful for trends: daily_summary keeps steps,
         floors, calories, heart rate, stress, Body Battery, intensity minutes, SpO2 and
@@ -258,6 +259,62 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
             lambda: tools.get_training_summary(
                 get_service(), start_date, end_date, activity_type, compare_from
             ),
+        )
+
+    @mcp.tool(title="Weight and body composition", annotations=READ_ONLY)
+    async def get_body_composition(start_date: str, end_date: str) -> dict[str, Any]:
+        """Weight, body composition (body fat, water, muscle and bone mass, BMI) and weight
+        goals between two dates (both included, YYYY-MM-DD, max 364 days).
+
+        Each day with measurements gives the latest one, plus Garmin's average for the range
+        and the closest measurements before and after it. Goals are in grams. Garmin documents
+        weight in kilograms, but check the magnitude: values in the tens of thousands are
+        grams. Composition values only exist with a compatible scale or if typed by hand.
+        """
+        return await _run(
+            "get_body_composition", lambda: tools.get_body_composition(get_service(), start_date, end_date)
+        )
+
+    @mcp.tool(title="Food and water for one day", annotations=READ_ONLY)
+    async def get_nutrition(date: str) -> dict[str, Any]:
+        """Food and water logged on one day (YYYY-MM-DD): daily totals and goals, each meal
+        with its foods, and water intake in milliliters.
+
+        Calories in kcal, macronutrients in grams, sodium in milligrams. servingQty is how many
+        servings were eaten. It only holds what the user logged: a day without entries, or with
+        few, does not mean little was eaten. For water over several days, use get_health_range
+        with metrics=["hydration"]; calories burned are in get_daily_health.
+        """
+        return await _run("get_nutrition", lambda: tools.get_nutrition(get_service(), date))
+
+    @mcp.tool(title="One day hour by hour", annotations=READ_ONLY)
+    async def get_intraday(
+        date: str, metrics: list[Literal["heart_rate", "body_battery", "spo2"]] | None = None
+    ) -> dict[str, Any]:
+        """How heart rate, Body Battery and blood oxygen (SpO2) changed during one day
+        (YYYY-MM-DD). If metrics is omitted, all three are requested.
+
+        Use it for "when" questions: at what time heart rate went up, or what drained the Body
+        Battery. For the figures of the whole day, get_daily_health is enough.
+
+        garmin_data: the day's summary and, for Body Battery, the events that changed it
+        (sleep, activities, stress; start times in UTC). own_calculations.by_hour: minimum,
+        average and maximum per hour, computed from Garmin's readings, in Spanish time. Hours
+        without readings are missing. SpO2 readings are already hourly averages.
+        """
+        return await _run("get_intraday", lambda: tools.get_intraday(get_service(), date, metrics))
+
+    @mcp.tool(title="Health snapshots", annotations=READ_ONLY)
+    async def get_health_snapshots(start_date: str, end_date: str) -> dict[str, Any]:
+        """Health monitoring sessions the user started on the watch between two dates (both
+        included, YYYY-MM-DD): minimum, maximum and average of heart rate, stress, respiration,
+        SpO2 and HRV during each one.
+
+        They are short measurements at rest, not workouts (see list_activities) nor the
+        all-day values (see get_daily_health). Free-text notes are removed on purpose.
+        """
+        return await _run(
+            "get_health_snapshots", lambda: tools.get_health_snapshots(get_service(), start_date, end_date)
         )
 
     return mcp

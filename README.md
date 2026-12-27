@@ -42,7 +42,9 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 > - **Verified with Docker (December 2026):** the image builds and the container starts and
 >   answers `/healthz`, on Windows with Docker Desktop.
 > - **Not yet verified against the real API:** `get_training_summary`,
->   `get_fitness_metrics`, `get_activity_laps` and the other `list_activities` filters.
+>   `get_fitness_metrics`, `get_activity_laps`, `get_intraday`, `get_body_composition`,
+>   `get_nutrition`, `get_health_snapshots`, `hydration` in `get_health_range` and the
+>   other `list_activities` filters.
 > - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
 >   container.
 > - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a
@@ -70,7 +72,11 @@ Want it for your own Garmin data? See [Run your own instance](#run-your-own-inst
 | `get_training_summary` | Own calculations: totals per period and per week, and comparison with an earlier period |
 | `get_fitness_metrics` | VO2 max over a date range, fitness age and heart rate zones |
 | `get_daily_health` | One day: daily summary, sleep and HRV |
-| `get_health_range` | Daily summaries, sleep and HRV over a date range |
+| `get_health_range` | Daily summaries, sleep, HRV and, on request, water intake over a date range |
+| `get_intraday` | One day of heart rate, Body Battery and SpO2; own calculations: values per hour |
+| `get_body_composition` | Weight, body composition and weight goals over a date range |
+| `get_nutrition` | One day: food logged per meal, totals, goals and water |
+| `get_health_snapshots` | Health monitoring sessions started on the watch, over a date range |
 | `get_menstrual_cycle` | One day: cycle summary (phase, day in cycle, predictions) and day view |
 
 Every response has the same shape:
@@ -80,8 +86,8 @@ Every response has the same shape:
 ```
 
 `garmin_data` holds values exactly as Garmin reports them. `own_calculations` holds
-anything this connector computes: `get_training_summary` (where `garmin_data` is `null`) and
-`get_activity_laps` use it. The two are never mixed.
+anything this connector computes: `get_training_summary` (where `garmin_data` is `null`),
+`get_activity_laps` and `get_intraday` use it. The two are never mixed.
 
 Only endpoints documented in the
 [official Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/)
@@ -127,6 +133,8 @@ Design rules:
   are removed before data reaches the assistant.
 - **No exact location.** The start and end coordinates of activities and splits are
   removed, because they can reveal a home address. The city name is kept.
+- **No free-text notes.** Notes in the menstrual cycle and in health snapshots are never
+  returned.
 - **Small cache.** In memory, 5 minutes, at most 64 entries.
 - **The Garmin key is never in the code or the repository.**
 
