@@ -73,7 +73,15 @@ def create_mcp_server(**auth_options: Any) -> MCPServer:
     `auth_server_provider=`); with none, the server has no authorization.
     """
     mcp = MCPServer(
-        "garmin", title="Garmin (personal)", instructions=INSTRUCTIONS, icons=server_icons(), **auth_options
+        "garmin",
+        title="Garmin (personal)",
+        instructions=INSTRUCTIONS,
+        icons=server_icons(),
+        # The tool list never changes, so there is nothing to subscribe to. Left
+        # on, each subscriptions/listen stream stays open until the hosting
+        # platform kills the request on its time limit.
+        subscriptions=False,
+        **auth_options,
     )
 
     @mcp.tool(title="List activities", annotations=READ_ONLY)
