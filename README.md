@@ -21,47 +21,9 @@ is not tied to one assistant: any compliant client can connect.
 
 Want it for your own Garmin data? See [Run your own instance](#run-your-own-instance).
 
-> **Current status.** Everything described here is implemented and covered by automated
-> tests that use fakes.
->
-> - **Verified locally (November 2026):**
->   - The first five tools (`list_activities` without its newer filters, `get_activity`,
->     `get_daily_health`, `get_health_range` and `get_menstrual_cycle`) against the real
->     Garmin Connect Personal API.
->   - The full authorization flow with a real GitHub OAuth App: client registration,
->     GitHub login, consent screen, token exchange and MCP calls with the token. Another
->     GitHub account is refused before the consent screen, and an invalid token gets
->     `401`.
->   - Claude Code as a client: login through `/mcp` and real questions answered with
->     the right tools.
-> - **Verified on Vercel (December 2026):** the deployment, the GitHub login and consent
->   screen on the public URL, and Claude as a custom connector, on the web and in the
->   iPhone app.
->   Also, against the real API: sorting by distance and filtering by subtype in
->   `list_activities`, activities without coordinates, `get_training_summary`, `get_fitness_metrics`,
->   `get_activity_laps` with a run and with strength sessions (sets, repetitions and
->   weight), `get_intraday`, and `hydration` in `get_health_range`.
-> - **Verified only without data in the range:** `get_body_composition`,
->   `get_health_snapshots` and `get_nutrition`. Logging food needs Garmin's paid
->   Connect+ plan, so a day with food has not been tested. Garmin answered HTTP 500 for an
->   account that had never logged any; the tool reports that as "no food log".
-> - **Not yet verified against the real API:** the other `list_activities` filters.
-> - **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
->   container.
-> - **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a
->   browser cannot use it. Clients that connect from a server, such as Claude, are not
->   affected.
-> - **MCP Inspector v2.16 does not connect, but this server is not the cause.** The
->   Inspector connects from its own Node process, not from the browser, so CORS does
->   not apply. In local tests it stayed on "Connecting..." and never sent a request to
->   this server, and it stalled the same way against the official
->   `example-server.modelcontextprotocol.io`. Both servers answer `initialize`
->   normally from `curl` and from Node. The likely cause is local antivirus software
->   that inspects web traffic and holds back the Inspector's event stream; this has
->   not been confirmed.
->
-> Sections marked _(not yet run)_ contain commands that have not been executed for this
-> project yet.
+> **Status.** Every tool is implemented and covered by automated tests, and most have also
+> been checked against the real Garmin API. Clients that connect from inside a browser
+> are not supported. Details in [What has been tested](#what-has-been-tested).
 
 ## Tools
 
@@ -396,6 +358,50 @@ check that access goes to the client you expect before pressing **Allow**.
 Vercel may run several instances at once, so the 5-minute cache and the single-use
 check on authorization codes (which PKCE also covers) apply per instance, and each new
 instance asks Garmin for its own token.
+
+## What has been tested
+
+Everything described here is implemented and covered by automated tests that use fakes.
+This is what has also been checked with real services, and what has not:
+
+- **Verified locally (November 2026):**
+  - The first five tools (`list_activities` without its newer filters, `get_activity`,
+    `get_daily_health`, `get_health_range` and `get_menstrual_cycle`) against the real
+    Garmin Connect Personal API.
+  - The full authorization flow with a real GitHub OAuth App: client registration,
+    GitHub login, consent screen, token exchange and MCP calls with the token. Another
+    GitHub account is refused before the consent screen, and an invalid token gets
+    `401`.
+  - Claude Code as a client: login through `/mcp` and real questions answered with
+    the right tools.
+- **Verified on Vercel (December 2026):** the deployment, the GitHub login and consent
+  screen on the public URL, and Claude as a custom connector, on the web and in the
+  iPhone app.
+  Also, against the real API: sorting by distance and filtering by subtype in
+  `list_activities`, activities without coordinates, `get_training_summary`, `get_fitness_metrics`,
+  `get_activity_laps` with a run and with strength sessions (sets, repetitions and
+  weight), `get_intraday`, and `hydration` in `get_health_range`.
+- **Verified only without data in the range:** `get_body_composition`,
+  `get_health_snapshots` and `get_nutrition`. Logging food needs Garmin's paid
+  Connect+ plan, so a day with food has not been tested. Garmin answered HTTP 500 for an
+  account that had never logged any; the tool reports that as "no food log".
+- **Not yet verified against the real API:** the other `list_activities` filters.
+- **Not yet verified:** ChatGPT and VS Code as clients, and the login flow inside the
+  container.
+- **Known issue:** `/mcp` sends no CORS headers, so clients that connect from inside a
+  browser cannot use it. Clients that connect from a server, such as Claude, are not
+  affected.
+- **MCP Inspector v2.16 does not connect, but this server is not the cause.** The
+  Inspector connects from its own Node process, not from the browser, so CORS does
+  not apply. In local tests it stayed on "Connecting..." and never sent a request to
+  this server, and it stalled the same way against the official
+  `example-server.modelcontextprotocol.io`. Both servers answer `initialize`
+  normally from `curl` and from Node. The likely cause is local antivirus software
+  that inspects web traffic and holds back the Inspector's event stream; this has
+  not been confirmed.
+
+Sections marked _(not yet run)_ contain commands that have not been executed for this
+project yet.
 
 ## Maintenance
 
