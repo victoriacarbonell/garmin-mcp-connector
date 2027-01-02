@@ -8,6 +8,8 @@ minor versions may include breaking changes.
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-02
+
 ### Fixed
 
 - Requests no longer time out with clients that open a stream to listen for changes in the
@@ -42,6 +44,7 @@ The connector grows from 5 to 12 read-only tools.
 - Exact start and end coordinates of activities and the free-text notes of health snapshots
   are never returned.
 
-[Unreleased]: https://github.com/victoriacarbonell/garmin-mcp-connector/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/victoriacarbonell/garmin-mcp-connector/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/victoriacarbonell/garmin-mcp-connector/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/victoriacarbonell/garmin-mcp-connector/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/victoriacarbonell/garmin-mcp-connector/releases/tag/v0.2.0

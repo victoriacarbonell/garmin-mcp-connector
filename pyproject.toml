@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "garmin-mcp-connector"
-version = "0.2.1"
+version = "0.2.2"
 description = "Personal read-only MCP connector for the Garmin Connect Personal API"
 requires-python = ">=3.12"
 # PolyForm Strict is not on the SPDX list, hence the LicenseRef- form.
