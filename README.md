@@ -436,10 +436,18 @@ The MCP SDK and the Garmin client are pinned to a major version in `pyproject.to
 Read their release notes before raising those bounds; the authorization code relies on
 SDK internals described in `app.py`.
 
+The [changelog](CHANGELOG.md) lists what changed in each version. Dependabot watches the
+dependencies for known vulnerabilities, and CodeQL scans the code.
+
 ### Reading the logs
 
 Vercel project > Logs. Expect lines such as `tool=list_activities outcome=ok ms=412`.
 Health data never appears there; if it ever does, treat it as a bug.
+
+### Reporting a security problem
+
+Please report it in private, as the [security policy](SECURITY.md) explains, not in a
+public issue.
 
 ## Terms of use
 
